@@ -16,8 +16,7 @@ def cip_2d_M_advection(
     out_dfdx=None,
     out_dfdy=None,
 ):
-    """Calculate one time step using M-type 2D cip method
-    """
+    """Calculate one time step using M-type 2D cip method"""
 
     # First, the variables out and temp are allocated to
     # store the calculation results
@@ -32,8 +31,7 @@ def cip_2d_M_advection(
     # 1st step for horizontal advection
     D_x = -np.where(u > 0.0, 1.0, -1.0) * dx
     xi_x = -u * dt
-    cip_1d_advection(f, dfdx, u, core, h_up, dx, dt,
-                     out_f=out_f, out_dfdx=out_dfdx)
+    cip_1d_advection(f, dfdx, u, core, h_up, dx, dt, out_f=out_f, out_dfdx=out_dfdx)
     out_dfdy[core] = dfdy[core] - xi_x[core] / D_x[core] * (
         dfdy[core] - dfdy[h_up[core]]
     )
@@ -41,8 +39,7 @@ def cip_2d_M_advection(
     # 2nd step for vertical advection
     D_y = -np.where(v > 0.0, 1.0, -1.0) * dx
     xi_y = -v * dt
-    cip_1d_advection(out_f, dfdy, v, core, v_up, dx,
-                     dt, out_f=out_f, out_dfdx=out_dfdy)
+    cip_1d_advection(out_f, dfdy, v, core, v_up, dx, dt, out_f=out_f, out_dfdx=out_dfdy)
     out_dfdx[core] = out_dfdx[core] - xi_y[core] / D_y[core] * (
         out_dfdx[core] - out_dfdx[v_up[core]]
     )
@@ -51,10 +48,17 @@ def cip_2d_M_advection(
 
 
 def cip_1d_advection(
-    f, dfdx, u, core, up_id, dx, dt, out_f=None, out_dfdx=None,
+    f,
+    dfdx,
+    u,
+    core,
+    up_id,
+    dx,
+    dt,
+    out_f=None,
+    out_dfdx=None,
 ):
-    """Calculate one time step using M-type 2D cip method
-    """
+    """Calculate one time step using M-type 2D cip method"""
 
     # First, the variables out and temp are allocated to
     # store the calculation results
@@ -82,8 +86,7 @@ def cip_1d_advection(
         + dfdx[core] * xi_x[core]
         + f[core]
     )
-    out_dfdx[core] = 3.0 * a * (xi_x[core] ** 2) + \
-        2.0 * b * xi_x[core] + dfdx[core]
+    out_dfdx[core] = 3.0 * a * (xi_x[core] ** 2) + 2.0 * b * xi_x[core] + dfdx[core]
 
     return out_f, out_dfdx
 
@@ -123,8 +126,7 @@ def cip_2d_nonadvection(
     out_f[core] = f[core] + G[core] * dt
     out_dfdx[core] = (
         dfdx[core]
-        + ((out_f[h_down] - f[h_down]) -
-           (out_f[h_up] - f[h_up])) / (-2 * D_x[core])
+        + ((out_f[h_down] - f[h_down]) - (out_f[h_up] - f[h_up])) / (-2 * D_x[core])
         - dfdx[core] * (xi_x[h_down] - xi_x[h_up]) / (2 * D_x[core])
     )
 
@@ -151,8 +153,7 @@ def cip_2d_diffusion(
     out_u=None,
     out_v=None,
 ):
-    """Caclulate horizontal and vertical diffusion of velocities u and v
-    """
+    """Caclulate horizontal and vertical diffusion of velocities u and v"""
     if out_u is None:
         out_u = np.zeros(u.shape)
     if out_v is None:
@@ -166,7 +167,7 @@ def cip_2d_diffusion(
             (u[east][h_active] - 2 * u[h_active] + u[west][h_active])
             + (u[north][h_active] - 2 * u[h_active] + u[south][h_active])
         )
-        / dx ** 2
+        / dx**2
     )
 
     out_v[v_active] = (
@@ -177,55 +178,55 @@ def cip_2d_diffusion(
             (v[east][v_active] - 2 * v[v_active] + v[west][v_active])
             + (v[north][v_active] - 2 * v[v_active] + v[south][v_active])
         )
-        / dx ** 2
+        / dx**2
     )
 
     return out_u, out_v
 
 
 def rcip_1d_advection(f, dfdx, u, core, up_id, dx, dt, out_f=None, out_dfdx=None):
-    """ calculate 1 step of advection phase by rational function
-        CIP method.
+    """calculate 1 step of advection phase by rational function
+    CIP method.
 
-        Parameters
-        ----------------
-        f : ndarray
-            variable to be calculated
+    Parameters
+    ----------------
+    f : ndarray
+        variable to be calculated
 
-        dfdx : ndarray
-            spatial gradient of the parameter f
+    dfdx : ndarray
+        spatial gradient of the parameter f
 
-        u : ndarray
-            advection velocity of f
+    u : ndarray
+        advection velocity of f
 
-        core : ndarray
-            indeces of core grids
+    core : ndarray
+        indeces of core grids
 
-        up : ndarray
-            indeces of grids that locate upstream
+    up : ndarray
+        indeces of grids that locate upstream
 
-        down : ndarray
-            indeces of grids that locate downstream
+    down : ndarray
+        indeces of grids that locate downstream
 
-        dx : float
-            spatial grid spacing
+    dx : float
+        spatial grid spacing
 
-        dt : float
-            time step length
+    dt : float
+        time step length
 
-        out_f : ndarray
-            resultant value of f
+    out_f : ndarray
+        resultant value of f
 
-        out_dfdx : ndarray
-            resultant value of dfdx
+    out_dfdx : ndarray
+        resultant value of dfdx
 
-        Returns
-        --------------------
-        out_f : ndarray
-            output value of f
+    Returns
+    --------------------
+    out_f : ndarray
+        output value of f
 
-        out_dfdx : ndarray
-            output value of dfdx
+    out_dfdx : ndarray
+        output value of dfdx
 
     """
 
@@ -244,8 +245,7 @@ def rcip_1d_advection(f, dfdx, u, core, up_id, dx, dt, out_f=None, out_dfdx=None
     dz_index = (S - dfdx[core]) * (dfdx[up] - S) > 0.0
     BB[dz_index] = (
         np.abs(
-            (S[dz_index] - dfdx[core][dz_index]) /
-            (dfdx[up][dz_index] - S[dz_index])
+            (S[dz_index] - dfdx[core][dz_index]) / (dfdx[up][dz_index] - S[dz_index])
         )
         - 1.0
     ) / D[dz_index]
@@ -279,8 +279,7 @@ def rcip_2d_M_advection(
     out_dfdx=None,
     out_dfdy=None,
 ):
-    """Calculate one time step using M-type 2D cip method
-    """
+    """Calculate one time step using M-type 2D cip method"""
 
     # First, the variables out and temp are allocated to
     # store the calculation results
@@ -293,8 +292,7 @@ def rcip_2d_M_advection(
         out_dfdy = np.empty(dfdy.shape)
 
     # 1st step for horizontal advection
-    rcip_1d_advection(f, dfdx, u, core, h_up, dx, dt,
-                      out_f=out_f, out_dfdx=out_dfdx)
+    rcip_1d_advection(f, dfdx, u, core, h_up, dx, dt, out_f=out_f, out_dfdx=out_dfdx)
     D_x = -np.where(u > 0.0, 1.0, -1.0) * dx
     xi_x = -u * dt
     out_dfdy[core] = dfdy[core] - xi_x[core] / D_x[core] * (
@@ -315,26 +313,36 @@ def rcip_2d_M_advection(
 
 
 def shock_dissipation(
-    f, p, core, north_id, south_id, east_id, west_id, dt, kappa2, kappa4, out=None,
+    f,
+    p,
+    core,
+    north_id,
+    south_id,
+    east_id,
+    west_id,
+    dt,
+    kappa2,
+    kappa4,
+    out=None,
 ):
-    """ adding artificial viscosity for numerical stability
+    """adding artificial viscosity for numerical stability
 
-        Parameters
-        ------------------
-        f : ndarray, float
-            parameter for which the artificial viscosity is applied
-        h : ndarray, float
-            flow height
-        core : ndarray, int
-            indeces of core nodes or links
-        north_id : ndarray, int
-            indeces of nodes or links that locate north of core
-        south_id : ndarray, int
-            indeces of nodes or links that locate south of core
-        east_id : ndarray, int
-            indeces of nodes or links that locate east of core
-        west_id : ndarray, int
-            indeces of nodes or links that locate west of core
+    Parameters
+    ------------------
+    f : ndarray, float
+        parameter for which the artificial viscosity is applied
+    h : ndarray, float
+        flow height
+    core : ndarray, int
+        indeces of core nodes or links
+    north_id : ndarray, int
+        indeces of nodes or links that locate north of core
+    south_id : ndarray, int
+        indeces of nodes or links that locate south of core
+    east_id : ndarray, int
+        indeces of nodes or links that locate east of core
+    west_id : ndarray, int
+        indeces of nodes or links that locate west of core
     """
     n = f.shape[0]
 
@@ -358,7 +366,7 @@ def shock_dissipation(
 
     # First, artificial diffusion is applied to east-west direction
     nu_i[core] = np.abs(p[east] - 2 * p[core] + p[west]) / (
-        np.abs(p[east]) + 2 * np.abs(p[core]) + np.abs(p[west]) + 10 ** -20
+        np.abs(p[east]) + 2 * np.abs(p[core]) + np.abs(p[west]) + 10**-20
     )
     eps_i_half2[core] = kappa2 * np.max([nu_i[east], nu_i[core]], axis=0)
     # eps_i_half4[core] = np.max(
@@ -370,7 +378,7 @@ def shock_dissipation(
 
     # Next, artificial diffusion is applied to north-south direction
     nu_j[core] = np.abs(p[north] - 2 * p[core] + p[south]) / (
-        np.abs(p[north]) + 2 * np.abs(p[core]) + np.abs(p[south]) + 10 ** -20
+        np.abs(p[north]) + 2 * np.abs(p[core]) + np.abs(p[south]) + 10**-20
     )
     eps_j_half2[core] = kappa2 * np.max([nu_j[north], nu_j[core]], axis=0)
     # eps_j_half4[core] = np.max(
@@ -381,8 +389,7 @@ def shock_dissipation(
 
     # apply artificial diffusion
     out[core] = (
-        f[core] + d_i_half[core] - d_i_half[west] +
-        d_j_half[core] - d_j_half[south]
+        f[core] + d_i_half[core] - d_i_half[west] + d_j_half[core] - d_j_half[south]
     )
 
     return out
@@ -403,8 +410,7 @@ def update_gradient(
     out_dfdx=None,
     out_dfdy=None,
 ):
-    """Update gradients when main variables are updated
-    """
+    """Update gradients when main variables are updated"""
 
     if out_dfdx is None:
         out_dfdx = np.zeros(dfdx.shape[0], dtype=np.float)
@@ -437,8 +443,7 @@ def update_gradient2(
     out_dfdx=None,
     out_dfdy=None,
 ):
-    """Update gradients when main variables are updated
-    """
+    """Update gradients when main variables are updated"""
 
     if out_dfdx is None:
         out_dfdx = np.zeros(dfdx.shape[0], dtype=np.float)
@@ -465,12 +470,12 @@ def update_gradient2(
 
 
 class CIP2D:
-    """ CIP Direct 2D scheme
+    """CIP Direct 2D scheme
 
-        parameters
-        ---------------------
-        max_number_of_grids : int
-            maximum number of grids that may be used in this solver
+    parameters
+    ---------------------
+    max_number_of_grids : int
+        maximum number of grids that may be used in this solver
     """
 
     def __init__(self, max_number_of_grids):
@@ -544,16 +549,14 @@ class CIP2D:
         tmq = self.tmq
 
         self.C30[core] = (
-            (dfdx[xup[core]] + dfdx[core]) *
-            Ddx[core] - 2.0 * (f[core] - f[xup[core]])
+            (dfdx[xup[core]] + dfdx[core]) * Ddx[core] - 2.0 * (f[core] - f[xup[core]])
         ) / (Ddx[core] * Ddx[core] * Ddx[core])
         self.C20[core] = (
             3.0 * (f[xup[core]] - f[core])
             + (dfdx[xup[core]] + 2.0 * dfdx[core]) * Ddx[core]
         ) / (Ddx[core] * Ddx[core])
         self.C03[core] = (
-            (dfdy[yup[core]] + dfdy[core]) *
-            Ddy[core] - 2.0 * (f[core] - f[yup[core]])
+            (dfdy[yup[core]] + dfdy[core]) * Ddy[core] - 2.0 * (f[core] - f[yup[core]])
         ) / (Ddy[core] * Ddy[core] * Ddy[core])
         self.C02[core] = (
             3.0 * (f[yup[core]] - f[core])
@@ -573,16 +576,14 @@ class CIP2D:
 
         out_f[core] = (
             (
-                (self.C30[core] * XX[core] + self.C21[core]
-                 * YY[core] + self.C20[core])
+                (self.C30[core] * XX[core] + self.C21[core] * YY[core] + self.C20[core])
                 * XX[core]
                 + self.C11[core] * YY[core]
                 + dfdx[core]
             )
             * XX[core]
             + (
-                (self.C03[core] * YY[core] + self.C12[core]
-                 * XX[core] + self.C02[core])
+                (self.C03[core] * YY[core] + self.C12[core] * XX[core] + self.C02[core])
                 * YY[core]
                 + dfdy[core]
             )
@@ -626,8 +627,7 @@ def rcip_2d_advection(
     out_dfdx=None,
     out_dfdy=None,
 ):
-    """Direct 2D calculation of advection by R-CIP method
-    """
+    """Direct 2D calculation of advection by R-CIP method"""
     if out_f is None:
         out_f = np.zeros(f.shape[0])
     if out_dfdx is None:
@@ -654,10 +654,8 @@ def rcip_2d_advection(
     a10 = np.where(dfdx[core] * dfdx[xup] < 0, 1.0, 0.0)
     a01 = np.where(dfdy[core] * dfdy[yup] < 0, 1.0, 0.0)
 
-    b10 = (np.abs((Sx - dfdx[core]) /
-           (dfdx[xup] - Sx + 1.0 * 10 ** -10)) - 1) / Ddx
-    b01 = (np.abs((Sy - dfdy[core]) /
-           (dfdy[yup] - Sy + 1.0 * 10 ** -10)) - 1) / Ddy
+    b10 = (np.abs((Sx - dfdx[core]) / (dfdx[xup] - Sx + 1.0 * 10**-10)) - 1) / Ddx
+    b01 = (np.abs((Sy - dfdy[core]) / (dfdy[yup] - Sy + 1.0 * 10**-10)) - 1) / Ddy
 
     C00 = f[core]
     C10 = dfdx[core] + a10 * b10 * C00
@@ -665,31 +663,26 @@ def rcip_2d_advection(
 
     # C30 = ((dfdx[xup] + dfdx[core]) * Ddx - 2.0 *
     #        (f[core] - f[xup])) / (Ddx * Ddx * Ddx)
-    C30 = ((1 + a10 * b10 * Ddx) *
-           (dfdx[xup] - Sx) + dfdx[core] - Sx) / (Ddx * Ddx)
+    C30 = ((1 + a10 * b10 * Ddx) * (dfdx[xup] - Sx) + dfdx[core] - Sx) / (Ddx * Ddx)
 
     # C20 = (3.0 * (f[xup] - f[core]) +
     #        (dfdx[xup] + 2.0 * dfdx[core]) * Ddx) / (Ddx * Ddx)
-    C20 = ((1 + a10 * b10 * Ddx) * f[xup] -
-           C00 - C10 * Ddx) / (Ddx * Ddx) - C30 * Ddx
+    C20 = ((1 + a10 * b10 * Ddx) * f[xup] - C00 - C10 * Ddx) / (Ddx * Ddx) - C30 * Ddx
 
     # C03 = ((dfdy[yup] + dfdy[core]) * Ddy - 2.0 *
     #        (f[core] - f[yup])) / (Ddy * Ddy * Ddy)
-    C03 = ((1 + a01 * b01 * Ddy) *
-           (dfdy[yup] - Sy) + dfdy[core] - Sy) / (Ddy * Ddy)
+    C03 = ((1 + a01 * b01 * Ddy) * (dfdy[yup] - Sy) + dfdy[core] - Sy) / (Ddy * Ddy)
 
     # C02 = (3.0 * (f[yup] - f[core]) +
     #        (dfdy[yup] + 2.0 * dfdy[core]) * Ddy) / (Ddy * Ddy)
-    C02 = ((1 + a01 * b01 * Ddy) * f[yup] -
-           C00 - C01 * Ddy) / (Ddy * Ddy) - C03 * Ddy
+    C02 = ((1 + a01 * b01 * Ddy) * f[yup] - C00 - C01 * Ddy) / (Ddy * Ddy) - C03 * Ddy
 
     # tmp = f[core] - f[yup] - f[xup] + f[xyup]
     # tmq = dfdy[xup] - dfdy[core]
     C11 = (
         (a01 * b01 * f[xup] + (1.0 + a10 * b10 * Ddx) * dfdy[xup]) / Ddx
         + (a10 * b10 * f[yup] + (1.0 + a01 * b01 * Ddy) * dfdx[yup]) / Ddy
-        + (C00 - (1.0 + a10 * b10 * Ddx + a01 * b01 * Ddy)
-           * f[xyup]) / Ddx / Ddy
+        + (C00 - (1.0 + a10 * b10 * Ddx + a01 * b01 * Ddy) * f[xyup]) / Ddx / Ddy
         + C30 * Ddx * Ddx / Ddy
         + C03 * Ddy * Ddy / Ddx
         + C20 * Ddx / Ddy
@@ -732,22 +725,22 @@ def rcip_2d_advection(
 def cubic_interp_1d(f, dfdx, core, iplus, iminus, dx, out=None):
     """interpolate values to links or nodes by cubic function
 
-       Interplated values at the grid between "iplus" and "iminus" is returned.
+    Interplated values at the grid between "iplus" and "iminus" is returned.
 
-       Parameters
-       --------------------------
-       f : ndarray, float
-           values to be interpolated
-       dfdx : ndarray, float
-           spatial gradient of f
-       iplus : ndarray, int
-           grid id of (i + dx / 2)
-       iminus : ndarray, int
-           grid id of (i - dx / 2)
-       dx : ndarray, float
-           grid spacing
-       out : ndarray, float
-            interpolated values between grids of iplus and iminus
+    Parameters
+    --------------------------
+    f : ndarray, float
+        values to be interpolated
+    dfdx : ndarray, float
+        spatial gradient of f
+    iplus : ndarray, int
+        grid id of (i + dx / 2)
+    iminus : ndarray, int
+        grid id of (i - dx / 2)
+    dx : ndarray, float
+        grid spacing
+    out : ndarray, float
+         interpolated values between grids of iplus and iminus
     """
     if out is None:
         out = np.empty(iplus.shape)
@@ -755,15 +748,14 @@ def cubic_interp_1d(f, dfdx, core, iplus, iminus, dx, out=None):
     # interplation by cubic function
     D_x = -dx
     xi_x = -dx / 2.0
-    a = (dfdx[iplus] + dfdx[iminus]) / (D_x ** 2) + 2.0 * (f[iplus] - f[iminus]) / (
-        D_x ** 3
+    a = (dfdx[iplus] + dfdx[iminus]) / (D_x**2) + 2.0 * (f[iplus] - f[iminus]) / (
+        D_x**3
     )
     b = (
-        3.0 * (f[iminus] - f[iplus]) / (D_x ** 2)
+        3.0 * (f[iminus] - f[iplus]) / (D_x**2)
         - (2.0 * dfdx[iplus] + dfdx[iminus]) / D_x
     )
-    out[core] = a * (xi_x ** 3) + b * (xi_x ** 2) + \
-        dfdx[iplus] * xi_x + f[iplus]
+    out[core] = a * (xi_x**3) + b * (xi_x**2) + dfdx[iplus] * xi_x + f[iplus]
 
     return out
 
@@ -771,22 +763,22 @@ def cubic_interp_1d(f, dfdx, core, iplus, iminus, dx, out=None):
 def rcubic_interp_1d(f, dfdx, core, iplus, iminus, dx, out=None):
     """interpolate values to links or nodes by cubic function
 
-       Interplated values at the grid between "iplus" and "iminus" is returned.
+    Interplated values at the grid between "iplus" and "iminus" is returned.
 
-       Parameters
-       --------------------------
-       f : ndarray, float
-           values to be interpolated
-       dfdx : ndarray, float
-           spatial gradient of f
-       iplus : ndarray, int
-           grid id of (i + dx / 2)
-       iminus : ndarray, int
-           grid id of (i - dx / 2)
-       dx : ndarray, float
-           grid spacing
-       out : ndarray, float
-            interpolated values between grids of iplus and iminus
+    Parameters
+    --------------------------
+    f : ndarray, float
+        values to be interpolated
+    dfdx : ndarray, float
+        spatial gradient of f
+    iplus : ndarray, int
+        grid id of (i + dx / 2)
+    iminus : ndarray, int
+        grid id of (i - dx / 2)
+    dx : ndarray, float
+        grid spacing
+    out : ndarray, float
+         interpolated values between grids of iplus and iminus
     """
     if out is None:
         out = np.zeros(f.shape)
@@ -805,7 +797,7 @@ def rcubic_interp_1d(f, dfdx, core, iplus, iminus, dx, out=None):
         - 1.0
     ) / D
 
-    a = (dfdx[iplus] - S + (dfdx[iminus] - S) * (1.0 + BB * D)) / (D ** 2)
+    a = (dfdx[iplus] - S + (dfdx[iminus] - S) * (1.0 + BB * D)) / (D**2)
     b = S * BB + (S - dfdx[iplus]) / D - a * D
     c = dfdx[iplus] + f[iplus] * BB
 
@@ -821,10 +813,17 @@ def rcubic_interp_1d(f, dfdx, core, iplus, iminus, dx, out=None):
 
 
 def forester_filter(
-    f, core, east_id, west_id, north_id, south_id, nu_f=0.1, out_f=None,
+    f,
+    core,
+    east_id,
+    west_id,
+    north_id,
+    south_id,
+    nu_f=0.1,
+    out_f=None,
 ):
-    """ Forester filter for removing negative values from Concentration and
-        Flow depth
+    """Forester filter for removing negative values from Concentration and
+    Flow depth
     """
 
     if out_f is None:
@@ -849,12 +848,12 @@ def forester_filter(
 
 
 class Jameson:
-    """ Jameson filter for smoothing the variables
+    """Jameson filter for smoothing the variables
 
-        Parameters
-        -------------------
-        tc: TurbudityCurrent2D
-          Instance of TurbidityCurrent2D to obtain necessary parameters
+    Parameters
+    -------------------
+    tc: TurbudityCurrent2D
+      Instance of TurbidityCurrent2D to obtain necessary parameters
     """
 
     def __init__(self, tc):
@@ -890,14 +889,14 @@ class Jameson:
         self.eps_node_vert = np.zeros(self.number_of_nodes)
 
     def update_artificial_viscosity(self, p, p_link):
-        """ update artificial viscosity at nodes (nu) and links (eps)
+        """update artificial viscosity at nodes (nu) and links (eps)
 
-            paramters
-            -------------------
-            p : ndarray, float
-                pressure at nodes
-            p_link : ndarray, float
-                pressure at links
+        paramters
+        -------------------
+        p : ndarray, float
+            pressure at nodes
+        p_link : ndarray, float
+            pressure at links
         """
         # artificial viscosity coefficient at links
         self.nu_x_link[self.link_horiz] = np.abs(
@@ -908,7 +907,7 @@ class Jameson:
             p_link[self.link_east[self.link_horiz]]
             + 2 * p_link[self.link_horiz]
             + p_link[self.link_west[self.link_horiz]]
-            + 10 ** -20
+            + 10**-20
         )
         self.nu_y_link[self.link_vert] = np.abs(
             p_link[self.link_north[self.link_vert]]
@@ -918,7 +917,7 @@ class Jameson:
             p_link[self.link_north[self.link_vert]]
             + 2 * p_link[self.link_vert]
             + p_link[self.link_south[self.link_vert]]
-            + 10 ** -20
+            + 10**-20
         )
 
         # artificial viscosity coefficient at nodes
@@ -934,7 +933,7 @@ class Jameson:
             + p[self.node_north]
             + p[self.node_south]
             + 4 * p
-            + 10 ** -20
+            + 10**-20
         )
         self.nu_y[:] = self.nu_x[:]
 
@@ -979,27 +978,27 @@ class Jameson:
         )
 
     def run(self, f, core, at="node", out=None):
-        """ run one step of the Jameson filter
+        """run one step of the Jameson filter
 
-            paramters
-            --------------------
-            f : ndarray, float
-                variables to be filtered
+        paramters
+        --------------------
+        f : ndarray, float
+            variables to be filtered
 
-            core : ndarray, int
-                grid ids to apply the filter
+        core : ndarray, int
+            grid ids to apply the filter
 
-            at : String, optional
-                'node', 'hlink', or 'vlink' for values on nodes,
-                horizontal links or vertical links
+        at : String, optional
+            'node', 'hlink', or 'vlink' for values on nodes,
+            horizontal links or vertical links
 
-            out : ndarray, float
-                output
+        out : ndarray, float
+            output
 
-            returns
-            --------------------
-            out : ndarray, float
-                filtered variables
+        returns
+        --------------------
+        out : ndarray, float
+            filtered variables
         """
         if out is None:
             out = np.zeros_like(f)
@@ -1023,7 +1022,7 @@ class Jameson:
                 + self.eps_node_horiz[self.east_node_at_horizontal_link[core]]
                 * (f[self.link_east[core]] - f[core])
                 - self.eps_node_horiz[self.west_node_at_horizontal_link[core]]
-                * (f[core] - f[self.west_node_at_horizontal_link[core]])
+                * (f[core] - f[self.link_west[core]])
             )
 
         if at == "vlink":
@@ -1032,15 +1031,14 @@ class Jameson:
                 + self.eps_node_vert[self.north_node_at_vertical_link[core]]
                 * (f[self.link_north[core]] - f[core])
                 - self.eps_node_vert[self.south_node_at_vertical_link[core]]
-                * (f[core] - f[self.south_node_at_vertical_link[core]])
+                * (f[core] - f[self.link_south[core]])
             )
 
         return out
 
 
 class SOR:
-    """SOR method to solve inverse matrix
-    """
+    """SOR method to solve inverse matrix"""
 
     def __init__(
         self,
@@ -1091,11 +1089,8 @@ class SOR:
                 - self.d[core] * out[self.node_north[core]]
                 - self.e[core] * out[self.node_south[core]]
             ) / self.a[core]
-            err = np.linalg.norm(self.w[core] - out[core]) / (
-                core_size + 1.0 * 10 ** -20
-            )
-            out[core] = out[core] * (1 - self.alpha) + \
-                self.alpha * self.w[core]
+            err = np.linalg.norm(self.w[core] - out[core]) / (core_size + 1.0 * 10**-20)
+            out[core] = out[core] * (1 - self.alpha) + self.alpha * self.w[core]
             self.update_boundary_conditions(p=out)
 
             count += 1

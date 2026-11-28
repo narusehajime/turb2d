@@ -21,7 +21,6 @@ import numpy as np
 import time
 from tqdm import tqdm
 
-
 """A component of landlab that simulates a turbidity current on 2D grids
 
 This component simulates turbidity currents using the 2-D numerical model of
@@ -130,36 +129,36 @@ class TurbidityCurrent2D(Component):
     }
 
     def __init__(
-            self,
-            grid,
-            h_init=0.0,
-            Ch_w=10 ** (-4),
-            h_w=0.01,
-            alpha=0.1,
-            Cf=0.004,
-            g=9.81,
-            R=1.65,
-            Ds=100 * 10**-6,
-            lambda_p=0.4,
-            r0=1.5,
-            nu=1.010 * 10**-6,
-            kappa=0.01,
-            nu_a=0.8,
-            implicit_num=100,
-            implicit_threshold=1.0 * 10**-12,
-            C_init=0.0,
-            gamma=0.35,
-            la=0.01,
-            water_entrainment=True,
-            water_detrainment=True,
-            det_factor=1.0,
-            suspension=True,
-            bedload_transport=True,
-            sed_entrainment_func="GP1991field",
-            no_erosion=True,
-            model="3eq",
-            dt_local_limit=5.0,
-            **kwds
+        self,
+        grid,
+        h_init=0.0,
+        Ch_w=10 ** (-4),
+        h_w=0.01,
+        alpha=0.1,
+        Cf=0.004,
+        g=9.81,
+        R=1.65,
+        Ds=100 * 10**-6,
+        lambda_p=0.4,
+        r0=1.5,
+        nu=1.010 * 10**-6,
+        kappa=0.01,
+        nu_a=0.8,
+        implicit_num=100,
+        implicit_threshold=1.0 * 10**-12,
+        C_init=0.0,
+        gamma=0.35,
+        la=0.01,
+        water_entrainment=True,
+        water_detrainment=True,
+        det_factor=1.0,
+        suspension=True,
+        bedload_transport=True,
+        sed_entrainment_func="GP1991field",
+        no_erosion=True,
+        model="3eq",
+        dt_local_limit=5.0,
+        **kwds,
     ):
         """Create a component of turbidity current
 
@@ -264,7 +263,6 @@ class TurbidityCurrent2D(Component):
 
         # Perform the parent class initializer
         super(TurbidityCurrent2D, self).__init__(grid, **kwds)
-
 
         # Now setting up fields at nodes and links
         try:
@@ -509,6 +507,19 @@ class TurbidityCurrent2D(Component):
 
         # diffusion coefficient of velocity
         self.nu_t = np.zeros(grid.number_of_links)
+
+        # dummy variables to be set in the function of set_up_neighbor_arrays
+        self.active_links = None
+        self.horizontal_active_links = None
+        self.vertical_active_links = None
+        self.link_east = None
+        self.link_west = None
+        self.link_north = None
+        self.link_south = None
+        self.node_east = None
+        self.node_west = None
+        self.node_north = None
+        self.node_south = None
 
         # temporary values for flow depth
         self.h_temp = np.zeros(grid.number_of_nodes)
@@ -1008,6 +1019,8 @@ class TurbidityCurrent2D(Component):
         if self.model == "4eq":
             self._calculate_turbulent_kinetic_energy()
             self._TKE_diffusion()
+            # 拡散によって生じた負の乱流エネルギーを除去
+            np.maximum(self.Kh_temp, 0.0, out=self.Kh_temp)
             self._update_friction_coefficient(self.U_temp, self.Kh_temp)
 
         # Solve deposition/erosion
@@ -1197,7 +1210,6 @@ class TurbidityCurrent2D(Component):
                 * self.U_node[self.wet_nodes]
                 * self.dt_local
             )
-
         # calculate flow contraction by water detrainment
         if self.water_detrainment is True:
             self.h_temp[self.wet_nodes] -= (
@@ -1366,16 +1378,15 @@ class TurbidityCurrent2D(Component):
             )
             / dy2
         )
-        self.update_boundary_conditions(
-            Kh=self.Kh_temp
-        )
+
+        # update boundary conditions
+        self.update_boundary_conditions(Kh=self.Kh_temp)
 
         # map values
         map_links_to_nodes(
             self,
             Kh=self.Kh_temp,
         )
-
 
     def _CCUP(self):
         """solve the pressure term by CCUP method"""
@@ -1577,12 +1588,12 @@ class TurbidityCurrent2D(Component):
 
         self.Kh_temp[self.partial_wet_horizontal_links] = 0.0
         self.Kh_temp[self.partial_wet_vertical_links] = 0.0
-        
+
         # remove negative values
         self.Kh_temp[self.wet_pwet_links] = np.where(
             self.Kh_temp[self.wet_pwet_links] < 0.0,
             0.0,
-            self.Kh_temp[self.wet_pwet_links]
+            self.Kh_temp[self.wet_pwet_links],
         )
 
         # adjust_negative_values(self.Kh,
@@ -1594,7 +1605,7 @@ class TurbidityCurrent2D(Component):
         #                        out_f=self.Kh_temp)
 
     def _update_friction_coefficient(self, U, Kh):
-        
+
         # update friction coefficient Cf_link and Cf_nodes
         U_exist = U[self.wet_pwet_links] > 1.0e-10
         self.Cf_link[self.wet_pwet_links[U_exist]] = (
@@ -1603,12 +1614,10 @@ class TurbidityCurrent2D(Component):
             / (self.h_link[self.wet_pwet_links[U_exist]] + 1.0e-7)
             / U[self.wet_pwet_links[U_exist]]
             / U[self.wet_pwet_links[U_exist]]
-        ) 
+        )
         # self.Cf_link[self.Cf_link > 0.1] = 0.1
         self.Cf_link[self.wet_pwet_links[~U_exist]] = self.Cf
         map_values(self, Cf_link=self.Cf_link, Cf_node=self.Cf_node)
-
-
 
     def _artificial_viscosity(self, h, h_link, u, v, Ch, Ch_link):
         """Apply artificial viscosity to flow velocity
@@ -2078,42 +2087,48 @@ class TurbidityCurrent2D(Component):
             out_Ch_i[:, nodes[eroded_region]] = self.Ch_i_prev[:, nodes[eroded_region]]
             self.bed_change_i[:, nodes[eroded_region]] = 0.0
 
-
         # bedload transport
         if self.bedload_transport == True:
-           self.bedload_total[:, nodes] = get_bedload(
-               u_star,
-               self.Ds,
-               R=self.R,
-               g=self.g,
-               function="MPM"
-           )
-           self.bedload_total[:, nodes] *= self.bed_active_layer[:, nodes]
-           self.bedload_x[:, nodes] = (
-               u_node[nodes] / (U_node[nodes] + 1.0e-7) * self.bedload_total[:, nodes]
-           )
-           self.bedload_y[:, nodes] = (
-               v_node[nodes] / (U_node[nodes] + 1.0e-7) * self.bedload_total[:, nodes]
-           )
-           self.bed_change_i[:, nodes] += dt / dx / 2.0 * (
-               self.bedload_x[:, node_east] - self.bedload_x[:, node_west]
-               + self.bedload_y[:, node_north] - self.bedload_y[:, node_south])
-            
+            self.bedload_total[:, nodes] = get_bedload(
+                u_star, self.Ds, R=self.R, g=self.g, function="MPM"
+            )
+            self.bedload_total[:, nodes] *= self.bed_active_layer[:, nodes]
+            self.bedload_x[:, nodes] = (
+                u_node[nodes] / (U_node[nodes] + 1.0e-7) * self.bedload_total[:, nodes]
+            )
+            self.bedload_y[:, nodes] = (
+                v_node[nodes] / (U_node[nodes] + 1.0e-7) * self.bedload_total[:, nodes]
+            )
+            self.bed_change_i[:, nodes] -= (
+                dt
+                / dx
+                / 2.0
+                * (
+                    self.bedload_x[:, node_east]
+                    - self.bedload_x[:, node_west]
+                    + self.bedload_y[:, node_north]
+                    - self.bedload_y[:, node_south]
+                )
+            )
 
         # Apply diffusion to avoid slope steeper than angle of repose
         self._bed_diffusion_at_high_slope()
 
         # Time development of active layer
-        self.bed_active_layer[:, nodes] += 1.0 / self.la * (
-            self.bed_change_i[:, nodes]
-            - np.sum(self.bed_change_i[:, nodes], axis=0)
+        self.bed_active_layer[:, nodes] += (
+            1.0
+            / self.la
+            * (
+                self.bed_change_i[:, nodes]
+                - np.sum(self.bed_change_i[:, nodes], axis=0)
+            )
         )
         # remove negative values
         self.bed_active_layer[:, nodes] = np.where(
             self.bed_active_layer[:, nodes] < 0.0,
             1.0e-7,
-            self.bed_active_layer[:, nodes]
-        ) 
+            self.bed_active_layer[:, nodes],
+        )
         # Adjust abnormal values in the active layer
         self.bed_active_layer[:, nodes] /= np.sum(
             self.bed_active_layer[:, nodes], axis=0
@@ -2123,8 +2138,8 @@ class TurbidityCurrent2D(Component):
         out_bed_thick_i[:, nodes] = bed_thick_i[:, nodes] + self.bed_change_i[:, nodes]
 
         # Calculate bed elevation change
-        out_eta[nodes] = (
-            eta[nodes] + np.sum(self.bed_change_i[:, nodes], axis=0) / self.lambda_p
+        out_eta[nodes] = eta[nodes] + np.sum(self.bed_change_i[:, nodes], axis=0) / (
+            1 - self.lambda_p
         )
 
         return out_Ch_i, out_eta, out_bed_thick_i
@@ -2137,11 +2152,9 @@ class TurbidityCurrent2D(Component):
         high_slope = 0.6
 
         # for numerical stabililty
-        stable_diffusion_coeff = self.grid.dx ** 2 / 4.0 / self.dt_local * 0.1
+        stable_diffusion_coeff = self.grid.dx**2 / 4.0 / self.dt_local * 0.1
         if diffusion_coeff > stable_diffusion_coeff:
             diffusion_coeff = stable_diffusion_coeff
-        
-
 
         high_slope_horizontal_links = (
             np.abs(self.S[self.wet_pwet_horizontal_links]) > high_slope
@@ -2157,14 +2170,14 @@ class TurbidityCurrent2D(Component):
             * self.dt_local
             / self.grid.dx
             * self.S[self.wet_pwet_horizontal_links[high_slope_horizontal_links]]
-        ) 
+        )
         self.bed_change_i[:, east_node] -= (
             horiz_change * self.bed_active_layer[:, east_node]
         )
         self.bed_change_i[:, west_node] += (
             horiz_change * self.bed_active_layer[:, west_node]
         )
-        
+
         high_slope_vertical_links = (
             np.abs(self.S[self.wet_pwet_vertical_links]) > high_slope
         )
@@ -2179,13 +2192,13 @@ class TurbidityCurrent2D(Component):
             * self.dt_local
             / self.grid.dx
             * self.S[self.wet_pwet_vertical_links[high_slope_vertical_links]]
-            )
+        )
         self.bed_change_i[:, north_node] -= (
             vert_change * self.bed_active_layer[:, north_node]
-            )
+        )
         self.bed_change_i[:, south_node] += (
             vert_change * self.bed_active_layer[:, south_node]
-            )
+        )
 
     def copy_values_to_temp(self):
         self.h_temp[:] = self.h[:]
@@ -2327,7 +2340,7 @@ class TurbidityCurrent2D(Component):
 
         karman = self.karman
 
-        out = 1 / 6.0 * karman * np.sqrt(u * u + v * v) * h_link
+        out[:] = 1 / 6.0 * karman * np.sqrt(u * u + v * v) * h_link * self.Cf_link
 
     def save_grid(self, filename, clobber=True):
         """save a grid file
