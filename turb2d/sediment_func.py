@@ -275,7 +275,7 @@ def _MPM(u_star, Ds, R=1.65, g=9.81, a=8.0, b=1.5, out=None):
     """
 
     if out is None:
-        out = np.zeros([len(Ds), u_star.shape])
+        out = np.zeros([len(Ds), len(u_star)])
 
     tau_c = 0.047
 
