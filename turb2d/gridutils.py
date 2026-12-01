@@ -881,6 +881,19 @@ def adjust_negative_values(
     return out_f
 
 
+def _guess_at_location(grid, names):
+    """Guess the location ('node' or 'cell') where the fields `names` are
+    defined. Return None if `names` is None or if the location cannot be
+    determined.
+    """
+    if names is None:
+        return None
+    for at in ("node", "cell"):
+        if all(name in grid[at] for name in names):
+            return at
+    return None
+
+
 def write_netcdf(
     path,
     grid,
