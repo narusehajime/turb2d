@@ -2243,9 +2243,13 @@ class TurbidityCurrent2D(Component):
         self.grid.at_node["flow__depth"] = self.h
         self.grid.at_link["flow__horizontal_velocity"] = self.u
         self.grid.at_link["flow__vertical_velocity"] = self.v
+        # Convert Ch_i to C_i at every node that has flow (h > 0), not only at
+        # wet nodes (h > h_w). run_one_step() rebuilds Ch_i as C_i * h from
+        # the grid, so truncating C_i here would delete the suspended sediment
+        # at thin nodes (0 < h <= h_w) on every call.
         self.C_i[:, :] = self.C_init
-        all_wet_nodes = np.where(self.h > self.h_w)
-        self.C_i[:, all_wet_nodes] = self.Ch_i[:, all_wet_nodes] / self.h[all_wet_nodes]
+        has_flow = self.h > 0.0
+        self.C_i[:, has_flow] = self.Ch_i[:, has_flow] / self.h[has_flow]
         for i in range(self.number_gclass):
             self.grid.at_node["flow__sediment_concentration_" + str(i)] = self.C_i[i, :]
             self.grid.at_node["flow_sediment_volume__horizontal_gradient_" + str(i)] = (
