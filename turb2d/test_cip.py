@@ -19,7 +19,7 @@ def test_cip_1d_advection(h, dhdx, loop=10, out_h=None, out_dhdx=None):
     dhdx_temp = dhdx.copy()
 
     n = h.shape[0]
-    u = np.ones(n, dtype=np.float)
+    u = np.ones(n, dtype=float)
     core = np.arange(1, n - 1, 1, dtype=np.int)
     up = np.arange(0, n - 2, 1, dtype=np.int)
     down = np.arange(2, n, 1, dtype=np.int)
@@ -62,7 +62,7 @@ def test_rcip_1d_advection(h, dhdx, loop=10, out_h=None, out_dhdx=None):
     dhdx_temp = dhdx.copy()
 
     n = h.shape[0]
-    u = np.ones(n, dtype=np.float)
+    u = np.ones(n, dtype=float)
     core = np.arange(1, n - 1, 1, dtype=np.int)
     up = np.arange(0, n - 2, 1, dtype=np.int)
     down = np.arange(2, n, 1, dtype=np.int)
@@ -110,7 +110,7 @@ def test_tcip_1d_advection(h, dhdx, loop=10, out_h=None, out_dhdx=None):
     dhdx_temp2 = dhdx_temp.copy()
 
     n = h.shape[0]
-    u = np.ones(n, dtype=np.float)
+    u = np.ones(n, dtype=float)
     core = np.arange(1, n - 1, 1, dtype=np.int)
     up = np.arange(0, n - 2, 1, dtype=np.int)
     down = np.arange(2, n, 1, dtype=np.int)

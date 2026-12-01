@@ -349,14 +349,14 @@ def shock_dissipation(
     if out is None:
         out = np.zeros(n)
 
-    nu_i = np.zeros(n, dtype=np.float)
-    nu_j = np.zeros(n, dtype=np.float)
-    eps_i_half2 = np.zeros(n, dtype=np.float)
-    # eps_i_half4 = np.zeros(n, dtype=np.float)
-    eps_j_half2 = np.zeros(n, dtype=np.float)
-    # eps_j_half4 = np.zeros(n, dtype=np.float)
-    d_i_half = np.zeros(n, dtype=np.float)
-    d_j_half = np.zeros(n, dtype=np.float)
+    nu_i = np.zeros(n, dtype=float)
+    nu_j = np.zeros(n, dtype=float)
+    eps_i_half2 = np.zeros(n, dtype=float)
+    # eps_i_half4 = np.zeros(n, dtype=float)
+    eps_j_half2 = np.zeros(n, dtype=float)
+    # eps_j_half4 = np.zeros(n, dtype=float)
+    d_i_half = np.zeros(n, dtype=float)
+    d_j_half = np.zeros(n, dtype=float)
     north = north_id[core]
     south = south_id[core]
     east = east_id[core]
@@ -413,9 +413,9 @@ def update_gradient(
     """Update gradients when main variables are updated"""
 
     if out_dfdx is None:
-        out_dfdx = np.zeros(dfdx.shape[0], dtype=np.float)
+        out_dfdx = np.zeros(dfdx.shape[0], dtype=float)
     if out_dfdy is None:
-        out_dfdx = np.zeros(dfdy.shape[0], dtype=np.float)
+        out_dfdy = np.zeros(dfdy.shape[0], dtype=float)
 
     # non-advection term
     out_dfdx[core] = dfdx[core] + (
@@ -425,6 +425,8 @@ def update_gradient(
     out_dfdy[core] = dfdy[core] + (
         (f_new[north] - f[north]) - (f_new[south] - f[south])
     ) / (2 * dx)
+
+    return out_dfdx, out_dfdy
 
 
 def update_gradient2(
@@ -446,9 +448,9 @@ def update_gradient2(
     """Update gradients when main variables are updated"""
 
     if out_dfdx is None:
-        out_dfdx = np.zeros(dfdx.shape[0], dtype=np.float)
+        out_dfdx = np.zeros(dfdx.shape[0], dtype=float)
     if out_dfdy is None:
-        out_dfdx = np.zeros(dfdy.shape[0], dtype=np.float)
+        out_dfdy = np.zeros(dfdy.shape[0], dtype=float)
 
     # non-advection term
     out_dfdx[core] = (
@@ -467,6 +469,8 @@ def update_gradient2(
         )
         * dt
     )
+
+    return out_dfdx, out_dfdy
 
 
 class CIP2D:
