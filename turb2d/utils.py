@@ -240,6 +240,7 @@ def create_topography_from_geotiff(
     filter_size: list, optional
        [x, y] size of a window used in a median filter.
          This filter is applied for smoothing DEM data.
+         If None, the filter is not applied.
 
     Return
     ------------------------
@@ -265,7 +266,8 @@ def create_topography_from_geotiff(
         topo_data = topo_data[xlim[0] : xlim[1], ylim[0] : ylim[1]]
 
     # Smoothing by median filter
-    topo_data = median_filter(topo_data, size=filter_size)
+    if filter_size is not None:
+        topo_data = median_filter(topo_data, size=filter_size)
 
     # change grid size if the parameter spacing is specified
     if spacing is not None and spacing != dx:

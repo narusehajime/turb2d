@@ -2625,7 +2625,7 @@ def run(
 
     else:
         grid = create_topography_from_geotiff(
-            "depth500.tif",
+            geotiff_filename,
             xlim=xlim,
             ylim=ylim,
             spacing=grid_spacing,
