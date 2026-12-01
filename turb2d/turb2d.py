@@ -2069,14 +2069,21 @@ class TurbidityCurrent2D(Component):
             out_bed_thick_i = np.empty_like(bed_thick_i)
 
         nodes = self.wet_nodes
+        # Bedload and slope diffusion also move sediment into partially wet
+        # nodes (the core neighbors of wet nodes), so the bed is updated at
+        # both wet and partially wet nodes to conserve sediment mass.
+        bed_nodes = self.wet_pwet_nodes
         dt = self.dt_local
         ws = self.ws
         r0 = self.r0
-        node_east = self.node_east[nodes]
-        node_west = self.node_west[nodes]
-        node_north = self.node_north[nodes]
-        node_south = self.node_south[nodes]
+        node_east = self.node_east[bed_nodes]
+        node_west = self.node_west[bed_nodes]
+        node_north = self.node_north[bed_nodes]
+        node_south = self.node_south[bed_nodes]
         dx = self.grid.dx
+
+        # discard the values of the previous time step
+        self.bed_change_i[:, :] = 0.0
 
         # copy previous values of Ch
         self.Ch_i_prev[:, nodes] = Ch_i[:, nodes]
@@ -2114,6 +2121,10 @@ class TurbidityCurrent2D(Component):
 
         # bedload transport
         if self.bedload_transport == True:
+            # bedload discharge is zero except at wet nodes
+            self.bedload_total[:, :] = 0.0
+            self.bedload_x[:, :] = 0.0
+            self.bedload_y[:, :] = 0.0
             self.bedload_total[:, nodes] = get_bedload(
                 u_star, self.Ds, R=self.R, g=self.g, function="MPM"
             )
@@ -2124,7 +2135,7 @@ class TurbidityCurrent2D(Component):
             self.bedload_y[:, nodes] = (
                 v_node[nodes] / (U_node[nodes] + 1.0e-7) * self.bedload_total[:, nodes]
             )
-            self.bed_change_i[:, nodes] -= (
+            self.bed_change_i[:, bed_nodes] -= (
                 dt
                 / dx
                 / 2.0
@@ -2140,32 +2151,34 @@ class TurbidityCurrent2D(Component):
         self._bed_diffusion_at_high_slope()
 
         # Time development of active layer
-        self.bed_active_layer[:, nodes] += (
+        self.bed_active_layer[:, bed_nodes] += (
             1.0
             / self.la
             * (
-                self.bed_change_i[:, nodes]
-                - np.sum(self.bed_change_i[:, nodes], axis=0)
+                self.bed_change_i[:, bed_nodes]
+                - np.sum(self.bed_change_i[:, bed_nodes], axis=0)
             )
         )
         # remove negative values
-        self.bed_active_layer[:, nodes] = np.where(
-            self.bed_active_layer[:, nodes] < 0.0,
+        self.bed_active_layer[:, bed_nodes] = np.where(
+            self.bed_active_layer[:, bed_nodes] < 0.0,
             1.0e-7,
-            self.bed_active_layer[:, nodes],
+            self.bed_active_layer[:, bed_nodes],
         )
         # Adjust abnormal values in the active layer
-        self.bed_active_layer[:, nodes] /= np.sum(
-            self.bed_active_layer[:, nodes], axis=0
+        self.bed_active_layer[:, bed_nodes] /= np.sum(
+            self.bed_active_layer[:, bed_nodes], axis=0
         )
 
         # Calculate deposition
-        out_bed_thick_i[:, nodes] = bed_thick_i[:, nodes] + self.bed_change_i[:, nodes]
+        out_bed_thick_i[:, bed_nodes] = (
+            bed_thick_i[:, bed_nodes] + self.bed_change_i[:, bed_nodes]
+        )
 
         # Calculate bed elevation change
-        out_eta[nodes] = eta[nodes] + np.sum(self.bed_change_i[:, nodes], axis=0) / (
-            1 - self.lambda_p
-        )
+        out_eta[bed_nodes] = eta[bed_nodes] + np.sum(
+            self.bed_change_i[:, bed_nodes], axis=0
+        ) / (1 - self.lambda_p)
 
         return out_Ch_i, out_eta, out_bed_thick_i
 
