@@ -1556,6 +1556,8 @@ class TurbidityCurrent2D(Component):
         #         (1 - Ri - 2.0 * self.Cf / alpha) + self.Cf) / (self.Cf /
         #                                                        alpha)**1.5
 
+        # Cf here is the friction coefficient at equilibrium (the input
+        # value self.Cf), not the instantaneous Cf_link (= alpha * K / U**2).
         beta = alpha**1.5 / self.Cf**0.5
         # K = self.Kh[self.wet_pwet_links] / \
         #     self.h_link_temp[self.wet_pwet_links]
@@ -1585,8 +1587,12 @@ class TurbidityCurrent2D(Component):
         #    )
         # )
 
+        # The production term uses Cf_link, the same friction coefficient as
+        # the momentum equation. In the four-equation model,
+        # u*^2 = alpha * K = Cf_link * U^2, so that
+        # Cf_link * U^3 = u*^2 * U (= alpha * K * U).
         self.Kh_temp[self.wet_pwet_links] += self.dt_local * (
-            (self.Cf + 0.5 * self.ew_link[self.wet_pwet_links])
+            (self.Cf_link[self.wet_pwet_links] + 0.5 * self.ew_link[self.wet_pwet_links])
             * self.U_temp[self.wet_pwet_links]
             * self.U_temp[self.wet_pwet_links]
             * self.U_temp[self.wet_pwet_links]
