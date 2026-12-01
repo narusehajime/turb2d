@@ -975,6 +975,7 @@ class TurbidityCurrent2D(Component):
             u_node=self.u_node,
             v_node=self.v_node,
             Ch_link=self.Ch_link,
+            Ch_link_i=self.Ch_link_i,
             U=self.U,
             U_node=self.U_node,
         )
@@ -1068,6 +1069,7 @@ class TurbidityCurrent2D(Component):
             u_node=self.u_node,
             v_node=self.v_node,
             Ch_link=self.Ch_link,
+            Ch_link_i=self.Ch_link_i,
             U=self.U,
             U_node=self.U_node,
         )
@@ -1240,11 +1242,13 @@ class TurbidityCurrent2D(Component):
         )
 
         # update boundary conditions
+        # (Ch_link_temp is not passed here: map_nodes_to_links() above already
+        # computed it as the sum of Ch_link_i_temp after applying the boundary
+        # conditions. Applying them again would break the consistency.)
         self.update_boundary_conditions(
             h=self.h_temp,
             Ch=self.Ch_temp,
             h_link=self.h_link_temp,
-            Ch_link=self.Ch_link_temp,
             eta=self.eta_temp,
         )
 
@@ -1779,6 +1783,7 @@ class TurbidityCurrent2D(Component):
             u_node=self.u_node,
             v_node=self.v_node,
             Ch_link=self.Ch_link,
+            Ch_link_i=self.Ch_link_i,
             U=self.U,
             U_node=self.U_node,
         )
@@ -1843,6 +1848,7 @@ class TurbidityCurrent2D(Component):
             eta=self.eta,
             h_link=self.h_link,
             Ch_link=self.Ch_link,
+            Ch_link_i=self.Ch_link_i,
         )
 
     def update_gradients(self):

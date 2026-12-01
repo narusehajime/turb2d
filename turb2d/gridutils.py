@@ -420,8 +420,6 @@ def map_nodes_to_links(
                 west_node_at_horizontal_link,
                 out=Ch_link_i[i, :],
             )
-    if Ch_link is not None:
-        Ch_link = np.sum(Ch_link_i, axis=0)
 
     if dhdx is not None:
         dhdx[tc.dry_nodes] = 0
@@ -477,6 +475,12 @@ def map_nodes_to_links(
         tc.update_boundary_conditions(
             h=h, Ch_i=Ch_i, h_link=h_link, Ch_link_i=Ch_link_i, eta=eta
         )
+
+    # total volume of suspended sediment at links (after boundary conditions
+    # are applied to Ch_link_i). Write in place so that the caller's array
+    # is updated.
+    if (Ch_link is not None) and (Ch_link_i is not None):
+        Ch_link[:] = np.sum(Ch_link_i, axis=0)
 
 
 def map_mean_of_link_nodes_to_link(
