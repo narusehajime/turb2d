@@ -19,7 +19,8 @@ def neighbors_at_link(shape, links):
            [ 5,  7, -1,  1], [-1, -1,  4,  2],
            [-1, -1, -1,  3]])
     """
-    import _neighbors_at_link
+    from . import _neighbors_at_link
+
     links = np.asarray(links, dtype=np.int32)
     out = np.full((links.size, 4), -1, dtype=np.int32)
     _neighbors_at_link.neighbors_at_link(links, shape, out)

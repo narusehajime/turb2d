@@ -13,12 +13,12 @@
         "include_dirs": [
             "/tmp/pip-build-env-b8naayi_/overlay/lib/python3.11/site-packages/numpy/_core/include"
         ],
-        "name": "_neighbors_at_link",
+        "name": "turb2d._neighbors_at_link",
         "sources": [
             "turb2d/_neighbors_at_link.pyx"
         ]
     },
-    "module_name": "_neighbors_at_link"
+    "module_name": "turb2d._neighbors_at_link"
 }
 END: Cython Metadata */
 
@@ -1238,8 +1238,8 @@ static CYTHON_INLINE float __PYX_NAN() {
   #endif
 #endif
 
-#define __PYX_HAVE___neighbors_at_link
-#define __PYX_HAVE_API___neighbors_at_link
+#define __PYX_HAVE__turb2d___neighbors_at_link
+#define __PYX_HAVE_API__turb2d___neighbors_at_link
 /* Early includes */
 #include <string.h>
 #include <stdio.h>
@@ -1721,14 +1721,14 @@ typedef npy_double __pyx_t_5numpy_double_t;
  */
 typedef npy_longdouble __pyx_t_5numpy_longdouble_t;
 
-/* "_neighbors_at_link.pyx":7
+/* "turb2d/_neighbors_at_link.pyx":7
  * 
  * DTYPE = np.int32
  * ctypedef np.int32_t DTYPE_t             # <<<<<<<<<<<<<<
  * 
  * 
  */
-typedef __pyx_t_5numpy_int32_t __pyx_t_18_neighbors_at_link_DTYPE_t;
+typedef __pyx_t_5numpy_int32_t __pyx_t_6turb2d_18_neighbors_at_link_DTYPE_t;
 /* #### Code section: complex_type_declarations ### */
 /* Declarations.proto */
 #if CYTHON_CCOMPLEX && (1) && (!0 || __cplusplus)
@@ -2628,15 +2628,15 @@ static CYTHON_INLINE char *__pyx_f_5numpy_7ndarray_4data_data(PyArrayObject *__p
 
 /* Module declarations from "cython" */
 
-/* Module declarations from "_neighbors_at_link" */
+/* Module declarations from "turb2d._neighbors_at_link" */
 /* #### Code section: typeinfo ### */
-static __Pyx_TypeInfo __Pyx_TypeInfo_nn___pyx_t_18_neighbors_at_link_DTYPE_t = { "DTYPE_t", NULL, sizeof(__pyx_t_18_neighbors_at_link_DTYPE_t), { 0 }, 0, __PYX_IS_UNSIGNED(__pyx_t_18_neighbors_at_link_DTYPE_t) ? 'U' : 'I', __PYX_IS_UNSIGNED(__pyx_t_18_neighbors_at_link_DTYPE_t), 0 };
+static __Pyx_TypeInfo __Pyx_TypeInfo_nn___pyx_t_6turb2d_18_neighbors_at_link_DTYPE_t = { "DTYPE_t", NULL, sizeof(__pyx_t_6turb2d_18_neighbors_at_link_DTYPE_t), { 0 }, 0, __PYX_IS_UNSIGNED(__pyx_t_6turb2d_18_neighbors_at_link_DTYPE_t) ? 'U' : 'I', __PYX_IS_UNSIGNED(__pyx_t_6turb2d_18_neighbors_at_link_DTYPE_t), 0 };
 /* #### Code section: before_global_var ### */
-#define __Pyx_MODULE_NAME "_neighbors_at_link"
-extern int __pyx_module_is_main__neighbors_at_link;
-int __pyx_module_is_main__neighbors_at_link = 0;
+#define __Pyx_MODULE_NAME "turb2d._neighbors_at_link"
+extern int __pyx_module_is_main_turb2d___neighbors_at_link;
+int __pyx_module_is_main_turb2d___neighbors_at_link = 0;
 
-/* Implementation of "_neighbors_at_link" */
+/* Implementation of "turb2d._neighbors_at_link" */
 /* #### Code section: global_var ### */
 static PyObject *__pyx_builtin_range;
 static PyObject *__pyx_builtin_ImportError;
@@ -2670,12 +2670,12 @@ static const char __pyx_k_is_coroutine[] = "_is_coroutine";
 static const char __pyx_k_neighbors_at_link[] = "neighbors_at_link";
 static const char __pyx_k_asyncio_coroutines[] = "asyncio.coroutines";
 static const char __pyx_k_cline_in_traceback[] = "cline_in_traceback";
-static const char __pyx_k_neighbors_at_link_2[] = "_neighbors_at_link";
+static const char __pyx_k_turb2d__neighbors_at_link[] = "turb2d._neighbors_at_link";
 static const char __pyx_k_turb2d__neighbors_at_link_pyx[] = "turb2d/_neighbors_at_link.pyx";
 static const char __pyx_k_numpy__core_multiarray_failed_to[] = "numpy._core.multiarray failed to import";
 static const char __pyx_k_numpy__core_umath_failed_to_impo[] = "numpy._core.umath failed to import";
 /* #### Code section: decls ### */
-static PyObject *__pyx_pf_18_neighbors_at_link_neighbors_at_link(CYTHON_UNUSED PyObject *__pyx_self, PyArrayObject *__pyx_v_links, PyObject *__pyx_v_shape, PyArrayObject *__pyx_v_out); /* proto */
+static PyObject *__pyx_pf_6turb2d_18_neighbors_at_link_neighbors_at_link(CYTHON_UNUSED PyObject *__pyx_self, PyArrayObject *__pyx_v_links, PyObject *__pyx_v_shape, PyArrayObject *__pyx_v_out); /* proto */
 /* #### Code section: late_includes ### */
 /* #### Code section: module_state ### */
 typedef struct {
@@ -2762,7 +2762,6 @@ typedef struct {
   PyObject *__pyx_n_s_n_links;
   PyObject *__pyx_n_s_name;
   PyObject *__pyx_n_s_neighbors_at_link;
-  PyObject *__pyx_n_s_neighbors_at_link_2;
   PyObject *__pyx_n_s_np;
   PyObject *__pyx_n_s_numpy;
   PyObject *__pyx_kp_s_numpy__core_multiarray_failed_to;
@@ -2773,6 +2772,7 @@ typedef struct {
   PyObject *__pyx_n_s_spec;
   PyObject *__pyx_n_s_stride;
   PyObject *__pyx_n_s_test;
+  PyObject *__pyx_n_s_turb2d__neighbors_at_link;
   PyObject *__pyx_kp_s_turb2d__neighbors_at_link_pyx;
   PyObject *__pyx_int_0;
   PyObject *__pyx_int_1;
@@ -2860,7 +2860,6 @@ static int __pyx_m_clear(PyObject *m) {
   Py_CLEAR(clear_module_state->__pyx_n_s_n_links);
   Py_CLEAR(clear_module_state->__pyx_n_s_name);
   Py_CLEAR(clear_module_state->__pyx_n_s_neighbors_at_link);
-  Py_CLEAR(clear_module_state->__pyx_n_s_neighbors_at_link_2);
   Py_CLEAR(clear_module_state->__pyx_n_s_np);
   Py_CLEAR(clear_module_state->__pyx_n_s_numpy);
   Py_CLEAR(clear_module_state->__pyx_kp_s_numpy__core_multiarray_failed_to);
@@ -2871,6 +2870,7 @@ static int __pyx_m_clear(PyObject *m) {
   Py_CLEAR(clear_module_state->__pyx_n_s_spec);
   Py_CLEAR(clear_module_state->__pyx_n_s_stride);
   Py_CLEAR(clear_module_state->__pyx_n_s_test);
+  Py_CLEAR(clear_module_state->__pyx_n_s_turb2d__neighbors_at_link);
   Py_CLEAR(clear_module_state->__pyx_kp_s_turb2d__neighbors_at_link_pyx);
   Py_CLEAR(clear_module_state->__pyx_int_0);
   Py_CLEAR(clear_module_state->__pyx_int_1);
@@ -2936,7 +2936,6 @@ static int __pyx_m_traverse(PyObject *m, visitproc visit, void *arg) {
   Py_VISIT(traverse_module_state->__pyx_n_s_n_links);
   Py_VISIT(traverse_module_state->__pyx_n_s_name);
   Py_VISIT(traverse_module_state->__pyx_n_s_neighbors_at_link);
-  Py_VISIT(traverse_module_state->__pyx_n_s_neighbors_at_link_2);
   Py_VISIT(traverse_module_state->__pyx_n_s_np);
   Py_VISIT(traverse_module_state->__pyx_n_s_numpy);
   Py_VISIT(traverse_module_state->__pyx_kp_s_numpy__core_multiarray_failed_to);
@@ -2947,6 +2946,7 @@ static int __pyx_m_traverse(PyObject *m, visitproc visit, void *arg) {
   Py_VISIT(traverse_module_state->__pyx_n_s_spec);
   Py_VISIT(traverse_module_state->__pyx_n_s_stride);
   Py_VISIT(traverse_module_state->__pyx_n_s_test);
+  Py_VISIT(traverse_module_state->__pyx_n_s_turb2d__neighbors_at_link);
   Py_VISIT(traverse_module_state->__pyx_kp_s_turb2d__neighbors_at_link_pyx);
   Py_VISIT(traverse_module_state->__pyx_int_0);
   Py_VISIT(traverse_module_state->__pyx_int_1);
@@ -3042,7 +3042,6 @@ static int __pyx_m_traverse(PyObject *m, visitproc visit, void *arg) {
 #define __pyx_n_s_n_links __pyx_mstate_global->__pyx_n_s_n_links
 #define __pyx_n_s_name __pyx_mstate_global->__pyx_n_s_name
 #define __pyx_n_s_neighbors_at_link __pyx_mstate_global->__pyx_n_s_neighbors_at_link
-#define __pyx_n_s_neighbors_at_link_2 __pyx_mstate_global->__pyx_n_s_neighbors_at_link_2
 #define __pyx_n_s_np __pyx_mstate_global->__pyx_n_s_np
 #define __pyx_n_s_numpy __pyx_mstate_global->__pyx_n_s_numpy
 #define __pyx_kp_s_numpy__core_multiarray_failed_to __pyx_mstate_global->__pyx_kp_s_numpy__core_multiarray_failed_to
@@ -3053,6 +3052,7 @@ static int __pyx_m_traverse(PyObject *m, visitproc visit, void *arg) {
 #define __pyx_n_s_spec __pyx_mstate_global->__pyx_n_s_spec
 #define __pyx_n_s_stride __pyx_mstate_global->__pyx_n_s_stride
 #define __pyx_n_s_test __pyx_mstate_global->__pyx_n_s_test
+#define __pyx_n_s_turb2d__neighbors_at_link __pyx_mstate_global->__pyx_n_s_turb2d__neighbors_at_link
 #define __pyx_kp_s_turb2d__neighbors_at_link_pyx __pyx_mstate_global->__pyx_kp_s_turb2d__neighbors_at_link_pyx
 #define __pyx_int_0 __pyx_mstate_global->__pyx_int_0
 #define __pyx_int_1 __pyx_mstate_global->__pyx_int_1
@@ -4753,7 +4753,7 @@ static CYTHON_INLINE NPY_DATETIMEUNIT __pyx_f_5numpy_get_datetime64_unit(PyObjec
   return __pyx_r;
 }
 
-/* "_neighbors_at_link.pyx":10
+/* "turb2d/_neighbors_at_link.pyx":10
  * 
  * 
  * @cython.boundscheck(False)             # <<<<<<<<<<<<<<
@@ -4762,15 +4762,15 @@ static CYTHON_INLINE NPY_DATETIMEUNIT __pyx_f_5numpy_get_datetime64_unit(PyObjec
  */
 
 /* Python wrapper */
-static PyObject *__pyx_pw_18_neighbors_at_link_1neighbors_at_link(PyObject *__pyx_self, 
+static PyObject *__pyx_pw_6turb2d_18_neighbors_at_link_1neighbors_at_link(PyObject *__pyx_self, 
 #if CYTHON_METH_FASTCALL
 PyObject *const *__pyx_args, Py_ssize_t __pyx_nargs, PyObject *__pyx_kwds
 #else
 PyObject *__pyx_args, PyObject *__pyx_kwds
 #endif
 ); /*proto*/
-static PyMethodDef __pyx_mdef_18_neighbors_at_link_1neighbors_at_link = {"neighbors_at_link", (PyCFunction)(void*)(__Pyx_PyCFunction_FastCallWithKeywords)__pyx_pw_18_neighbors_at_link_1neighbors_at_link, __Pyx_METH_FASTCALL|METH_KEYWORDS, 0};
-static PyObject *__pyx_pw_18_neighbors_at_link_1neighbors_at_link(PyObject *__pyx_self, 
+static PyMethodDef __pyx_mdef_6turb2d_18_neighbors_at_link_1neighbors_at_link = {"neighbors_at_link", (PyCFunction)(void*)(__Pyx_PyCFunction_FastCallWithKeywords)__pyx_pw_6turb2d_18_neighbors_at_link_1neighbors_at_link, __Pyx_METH_FASTCALL|METH_KEYWORDS, 0};
+static PyObject *__pyx_pw_6turb2d_18_neighbors_at_link_1neighbors_at_link(PyObject *__pyx_self, 
 #if CYTHON_METH_FASTCALL
 PyObject *const *__pyx_args, Py_ssize_t __pyx_nargs, PyObject *__pyx_kwds
 #else
@@ -4870,13 +4870,13 @@ PyObject *__pyx_args, PyObject *__pyx_kwds
       __Pyx_Arg_XDECREF_FASTCALL(values[__pyx_temp]);
     }
   }
-  __Pyx_AddTraceback("_neighbors_at_link.neighbors_at_link", __pyx_clineno, __pyx_lineno, __pyx_filename);
+  __Pyx_AddTraceback("turb2d._neighbors_at_link.neighbors_at_link", __pyx_clineno, __pyx_lineno, __pyx_filename);
   __Pyx_RefNannyFinishContext();
   return NULL;
   __pyx_L4_argument_unpacking_done:;
   if (unlikely(!__Pyx_ArgTypeTest(((PyObject *)__pyx_v_links), __pyx_ptype_5numpy_ndarray, 1, "links", 0))) __PYX_ERR(0, 12, __pyx_L1_error)
   if (unlikely(!__Pyx_ArgTypeTest(((PyObject *)__pyx_v_out), __pyx_ptype_5numpy_ndarray, 1, "out", 0))) __PYX_ERR(0, 14, __pyx_L1_error)
-  __pyx_r = __pyx_pf_18_neighbors_at_link_neighbors_at_link(__pyx_self, __pyx_v_links, __pyx_v_shape, __pyx_v_out);
+  __pyx_r = __pyx_pf_6turb2d_18_neighbors_at_link_neighbors_at_link(__pyx_self, __pyx_v_links, __pyx_v_shape, __pyx_v_out);
 
   /* function exit code */
   goto __pyx_L0;
@@ -4893,7 +4893,7 @@ PyObject *__pyx_args, PyObject *__pyx_kwds
   return __pyx_r;
 }
 
-static PyObject *__pyx_pf_18_neighbors_at_link_neighbors_at_link(CYTHON_UNUSED PyObject *__pyx_self, PyArrayObject *__pyx_v_links, PyObject *__pyx_v_shape, PyArrayObject *__pyx_v_out) {
+static PyObject *__pyx_pf_6turb2d_18_neighbors_at_link_neighbors_at_link(CYTHON_UNUSED PyObject *__pyx_self, PyArrayObject *__pyx_v_links, PyObject *__pyx_v_shape, PyArrayObject *__pyx_v_out) {
   int __pyx_v_stride;
   int __pyx_v_n_links;
   int __pyx_v_link;
@@ -4934,16 +4934,16 @@ static PyObject *__pyx_pf_18_neighbors_at_link_neighbors_at_link(CYTHON_UNUSED P
   __pyx_pybuffernd_out.rcbuffer = &__pyx_pybuffer_out;
   {
     __Pyx_BufFmt_StackElem __pyx_stack[1];
-    if (unlikely(__Pyx_GetBufferAndValidate(&__pyx_pybuffernd_links.rcbuffer->pybuffer, (PyObject*)__pyx_v_links, &__Pyx_TypeInfo_nn___pyx_t_18_neighbors_at_link_DTYPE_t, PyBUF_FORMAT| PyBUF_STRIDES, 1, 0, __pyx_stack) == -1)) __PYX_ERR(0, 10, __pyx_L1_error)
+    if (unlikely(__Pyx_GetBufferAndValidate(&__pyx_pybuffernd_links.rcbuffer->pybuffer, (PyObject*)__pyx_v_links, &__Pyx_TypeInfo_nn___pyx_t_6turb2d_18_neighbors_at_link_DTYPE_t, PyBUF_FORMAT| PyBUF_STRIDES, 1, 0, __pyx_stack) == -1)) __PYX_ERR(0, 10, __pyx_L1_error)
   }
   __pyx_pybuffernd_links.diminfo[0].strides = __pyx_pybuffernd_links.rcbuffer->pybuffer.strides[0]; __pyx_pybuffernd_links.diminfo[0].shape = __pyx_pybuffernd_links.rcbuffer->pybuffer.shape[0];
   {
     __Pyx_BufFmt_StackElem __pyx_stack[1];
-    if (unlikely(__Pyx_GetBufferAndValidate(&__pyx_pybuffernd_out.rcbuffer->pybuffer, (PyObject*)__pyx_v_out, &__Pyx_TypeInfo_nn___pyx_t_18_neighbors_at_link_DTYPE_t, PyBUF_FORMAT| PyBUF_STRIDES| PyBUF_WRITABLE, 2, 0, __pyx_stack) == -1)) __PYX_ERR(0, 10, __pyx_L1_error)
+    if (unlikely(__Pyx_GetBufferAndValidate(&__pyx_pybuffernd_out.rcbuffer->pybuffer, (PyObject*)__pyx_v_out, &__Pyx_TypeInfo_nn___pyx_t_6turb2d_18_neighbors_at_link_DTYPE_t, PyBUF_FORMAT| PyBUF_STRIDES| PyBUF_WRITABLE, 2, 0, __pyx_stack) == -1)) __PYX_ERR(0, 10, __pyx_L1_error)
   }
   __pyx_pybuffernd_out.diminfo[0].strides = __pyx_pybuffernd_out.rcbuffer->pybuffer.strides[0]; __pyx_pybuffernd_out.diminfo[0].shape = __pyx_pybuffernd_out.rcbuffer->pybuffer.shape[0]; __pyx_pybuffernd_out.diminfo[1].strides = __pyx_pybuffernd_out.rcbuffer->pybuffer.strides[1]; __pyx_pybuffernd_out.diminfo[1].shape = __pyx_pybuffernd_out.rcbuffer->pybuffer.shape[1];
 
-  /* "_neighbors_at_link.pyx":22
+  /* "turb2d/_neighbors_at_link.pyx":22
  *   cdef is_top, is_bottom, is_left, is_right
  * 
  *   stride = 2 * shape[1] - 1             # <<<<<<<<<<<<<<
@@ -4962,7 +4962,7 @@ static PyObject *__pyx_pf_18_neighbors_at_link_neighbors_at_link(CYTHON_UNUSED P
   __Pyx_DECREF(__pyx_t_1); __pyx_t_1 = 0;
   __pyx_v_stride = __pyx_t_3;
 
-  /* "_neighbors_at_link.pyx":23
+  /* "turb2d/_neighbors_at_link.pyx":23
  * 
  *   stride = 2 * shape[1] - 1
  *   n_links = (shape[0] - 1) * shape[1] + shape[0] * (shape[1] - 1)             # <<<<<<<<<<<<<<
@@ -4999,7 +4999,7 @@ static PyObject *__pyx_pf_18_neighbors_at_link_neighbors_at_link(CYTHON_UNUSED P
   __Pyx_DECREF(__pyx_t_5); __pyx_t_5 = 0;
   __pyx_v_n_links = __pyx_t_3;
 
-  /* "_neighbors_at_link.pyx":25
+  /* "turb2d/_neighbors_at_link.pyx":25
  *   n_links = (shape[0] - 1) * shape[1] + shape[0] * (shape[1] - 1)
  * 
  *   for i in range(links.shape[0]):             # <<<<<<<<<<<<<<
@@ -5011,7 +5011,7 @@ static PyObject *__pyx_pf_18_neighbors_at_link_neighbors_at_link(CYTHON_UNUSED P
   for (__pyx_t_3 = 0; __pyx_t_3 < __pyx_t_7; __pyx_t_3+=1) {
     __pyx_v_i = __pyx_t_3;
 
-    /* "_neighbors_at_link.pyx":26
+    /* "turb2d/_neighbors_at_link.pyx":26
  * 
  *   for i in range(links.shape[0]):
  *     link = links[i]             # <<<<<<<<<<<<<<
@@ -5020,9 +5020,9 @@ static PyObject *__pyx_pf_18_neighbors_at_link_neighbors_at_link(CYTHON_UNUSED P
  */
     __pyx_t_8 = __pyx_v_i;
     if (__pyx_t_8 < 0) __pyx_t_8 += __pyx_pybuffernd_links.diminfo[0].shape;
-    __pyx_v_link = (*__Pyx_BufPtrStrided1d(__pyx_t_18_neighbors_at_link_DTYPE_t *, __pyx_pybuffernd_links.rcbuffer->pybuffer.buf, __pyx_t_8, __pyx_pybuffernd_links.diminfo[0].strides));
+    __pyx_v_link = (*__Pyx_BufPtrStrided1d(__pyx_t_6turb2d_18_neighbors_at_link_DTYPE_t *, __pyx_pybuffernd_links.rcbuffer->pybuffer.buf, __pyx_t_8, __pyx_pybuffernd_links.diminfo[0].strides));
 
-    /* "_neighbors_at_link.pyx":28
+    /* "turb2d/_neighbors_at_link.pyx":28
  *     link = links[i]
  * 
  *     is_top = link >= (n_links - stride)             # <<<<<<<<<<<<<<
@@ -5034,7 +5034,7 @@ static PyObject *__pyx_pf_18_neighbors_at_link_neighbors_at_link(CYTHON_UNUSED P
     __Pyx_XDECREF_SET(__pyx_v_is_top, __pyx_t_5);
     __pyx_t_5 = 0;
 
-    /* "_neighbors_at_link.pyx":29
+    /* "turb2d/_neighbors_at_link.pyx":29
  * 
  *     is_top = link >= (n_links - stride)
  *     is_bottom = link < stride             # <<<<<<<<<<<<<<
@@ -5046,7 +5046,7 @@ static PyObject *__pyx_pf_18_neighbors_at_link_neighbors_at_link(CYTHON_UNUSED P
     __Pyx_XDECREF_SET(__pyx_v_is_bottom, __pyx_t_5);
     __pyx_t_5 = 0;
 
-    /* "_neighbors_at_link.pyx":30
+    /* "turb2d/_neighbors_at_link.pyx":30
  *     is_top = link >= (n_links - stride)
  *     is_bottom = link < stride
  *     is_left = link % stride == 0 or (link + shape[1]) % stride == 0             # <<<<<<<<<<<<<<
@@ -5090,7 +5090,7 @@ static PyObject *__pyx_pf_18_neighbors_at_link_neighbors_at_link(CYTHON_UNUSED P
     __Pyx_XDECREF_SET(__pyx_v_is_left, __pyx_t_5);
     __pyx_t_5 = 0;
 
-    /* "_neighbors_at_link.pyx":31
+    /* "turb2d/_neighbors_at_link.pyx":31
  *     is_bottom = link < stride
  *     is_left = link % stride == 0 or (link + shape[1]) % stride == 0
  *     is_right = (link - (shape[1] - 2)) % stride == 0 or (link + 1) % stride == 0             # <<<<<<<<<<<<<<
@@ -5140,7 +5140,7 @@ static PyObject *__pyx_pf_18_neighbors_at_link_neighbors_at_link(CYTHON_UNUSED P
     __Pyx_XDECREF_SET(__pyx_v_is_right, __pyx_t_5);
     __pyx_t_5 = 0;
 
-    /* "_neighbors_at_link.pyx":33
+    /* "turb2d/_neighbors_at_link.pyx":33
  *     is_right = (link - (shape[1] - 2)) % stride == 0 or (link + 1) % stride == 0
  * 
  *     if not is_right:             # <<<<<<<<<<<<<<
@@ -5151,7 +5151,7 @@ static PyObject *__pyx_pf_18_neighbors_at_link_neighbors_at_link(CYTHON_UNUSED P
     __pyx_t_11 = (!__pyx_t_9);
     if (__pyx_t_11) {
 
-      /* "_neighbors_at_link.pyx":34
+      /* "turb2d/_neighbors_at_link.pyx":34
  * 
  *     if not is_right:
  *       out[i, 0] = link + 1             # <<<<<<<<<<<<<<
@@ -5162,9 +5162,9 @@ static PyObject *__pyx_pf_18_neighbors_at_link_neighbors_at_link(CYTHON_UNUSED P
       __pyx_t_12 = 0;
       if (__pyx_t_8 < 0) __pyx_t_8 += __pyx_pybuffernd_out.diminfo[0].shape;
       if (__pyx_t_12 < 0) __pyx_t_12 += __pyx_pybuffernd_out.diminfo[1].shape;
-      *__Pyx_BufPtrStrided2d(__pyx_t_18_neighbors_at_link_DTYPE_t *, __pyx_pybuffernd_out.rcbuffer->pybuffer.buf, __pyx_t_8, __pyx_pybuffernd_out.diminfo[0].strides, __pyx_t_12, __pyx_pybuffernd_out.diminfo[1].strides) = (__pyx_v_link + 1);
+      *__Pyx_BufPtrStrided2d(__pyx_t_6turb2d_18_neighbors_at_link_DTYPE_t *, __pyx_pybuffernd_out.rcbuffer->pybuffer.buf, __pyx_t_8, __pyx_pybuffernd_out.diminfo[0].strides, __pyx_t_12, __pyx_pybuffernd_out.diminfo[1].strides) = (__pyx_v_link + 1);
 
-      /* "_neighbors_at_link.pyx":33
+      /* "turb2d/_neighbors_at_link.pyx":33
  *     is_right = (link - (shape[1] - 2)) % stride == 0 or (link + 1) % stride == 0
  * 
  *     if not is_right:             # <<<<<<<<<<<<<<
@@ -5173,7 +5173,7 @@ static PyObject *__pyx_pf_18_neighbors_at_link_neighbors_at_link(CYTHON_UNUSED P
  */
     }
 
-    /* "_neighbors_at_link.pyx":36
+    /* "turb2d/_neighbors_at_link.pyx":36
  *       out[i, 0] = link + 1
  * 
  *     if not is_top:             # <<<<<<<<<<<<<<
@@ -5184,7 +5184,7 @@ static PyObject *__pyx_pf_18_neighbors_at_link_neighbors_at_link(CYTHON_UNUSED P
     __pyx_t_9 = (!__pyx_t_11);
     if (__pyx_t_9) {
 
-      /* "_neighbors_at_link.pyx":37
+      /* "turb2d/_neighbors_at_link.pyx":37
  * 
  *     if not is_top:
  *       out[i, 1] = link + stride             # <<<<<<<<<<<<<<
@@ -5195,9 +5195,9 @@ static PyObject *__pyx_pf_18_neighbors_at_link_neighbors_at_link(CYTHON_UNUSED P
       __pyx_t_8 = 1;
       if (__pyx_t_12 < 0) __pyx_t_12 += __pyx_pybuffernd_out.diminfo[0].shape;
       if (__pyx_t_8 < 0) __pyx_t_8 += __pyx_pybuffernd_out.diminfo[1].shape;
-      *__Pyx_BufPtrStrided2d(__pyx_t_18_neighbors_at_link_DTYPE_t *, __pyx_pybuffernd_out.rcbuffer->pybuffer.buf, __pyx_t_12, __pyx_pybuffernd_out.diminfo[0].strides, __pyx_t_8, __pyx_pybuffernd_out.diminfo[1].strides) = (__pyx_v_link + __pyx_v_stride);
+      *__Pyx_BufPtrStrided2d(__pyx_t_6turb2d_18_neighbors_at_link_DTYPE_t *, __pyx_pybuffernd_out.rcbuffer->pybuffer.buf, __pyx_t_12, __pyx_pybuffernd_out.diminfo[0].strides, __pyx_t_8, __pyx_pybuffernd_out.diminfo[1].strides) = (__pyx_v_link + __pyx_v_stride);
 
-      /* "_neighbors_at_link.pyx":36
+      /* "turb2d/_neighbors_at_link.pyx":36
  *       out[i, 0] = link + 1
  * 
  *     if not is_top:             # <<<<<<<<<<<<<<
@@ -5206,7 +5206,7 @@ static PyObject *__pyx_pf_18_neighbors_at_link_neighbors_at_link(CYTHON_UNUSED P
  */
     }
 
-    /* "_neighbors_at_link.pyx":39
+    /* "turb2d/_neighbors_at_link.pyx":39
  *       out[i, 1] = link + stride
  * 
  *     if not is_left:             # <<<<<<<<<<<<<<
@@ -5217,7 +5217,7 @@ static PyObject *__pyx_pf_18_neighbors_at_link_neighbors_at_link(CYTHON_UNUSED P
     __pyx_t_11 = (!__pyx_t_9);
     if (__pyx_t_11) {
 
-      /* "_neighbors_at_link.pyx":40
+      /* "turb2d/_neighbors_at_link.pyx":40
  * 
  *     if not is_left:
  *       out[i, 2] = link - 1             # <<<<<<<<<<<<<<
@@ -5228,9 +5228,9 @@ static PyObject *__pyx_pf_18_neighbors_at_link_neighbors_at_link(CYTHON_UNUSED P
       __pyx_t_12 = 2;
       if (__pyx_t_8 < 0) __pyx_t_8 += __pyx_pybuffernd_out.diminfo[0].shape;
       if (__pyx_t_12 < 0) __pyx_t_12 += __pyx_pybuffernd_out.diminfo[1].shape;
-      *__Pyx_BufPtrStrided2d(__pyx_t_18_neighbors_at_link_DTYPE_t *, __pyx_pybuffernd_out.rcbuffer->pybuffer.buf, __pyx_t_8, __pyx_pybuffernd_out.diminfo[0].strides, __pyx_t_12, __pyx_pybuffernd_out.diminfo[1].strides) = (__pyx_v_link - 1);
+      *__Pyx_BufPtrStrided2d(__pyx_t_6turb2d_18_neighbors_at_link_DTYPE_t *, __pyx_pybuffernd_out.rcbuffer->pybuffer.buf, __pyx_t_8, __pyx_pybuffernd_out.diminfo[0].strides, __pyx_t_12, __pyx_pybuffernd_out.diminfo[1].strides) = (__pyx_v_link - 1);
 
-      /* "_neighbors_at_link.pyx":39
+      /* "turb2d/_neighbors_at_link.pyx":39
  *       out[i, 1] = link + stride
  * 
  *     if not is_left:             # <<<<<<<<<<<<<<
@@ -5239,7 +5239,7 @@ static PyObject *__pyx_pf_18_neighbors_at_link_neighbors_at_link(CYTHON_UNUSED P
  */
     }
 
-    /* "_neighbors_at_link.pyx":42
+    /* "turb2d/_neighbors_at_link.pyx":42
  *       out[i, 2] = link - 1
  * 
  *     if not is_bottom:             # <<<<<<<<<<<<<<
@@ -5249,7 +5249,7 @@ static PyObject *__pyx_pf_18_neighbors_at_link_neighbors_at_link(CYTHON_UNUSED P
     __pyx_t_9 = (!__pyx_t_11);
     if (__pyx_t_9) {
 
-      /* "_neighbors_at_link.pyx":43
+      /* "turb2d/_neighbors_at_link.pyx":43
  * 
  *     if not is_bottom:
  *       out[i, 3] = link - stride             # <<<<<<<<<<<<<<
@@ -5258,9 +5258,9 @@ static PyObject *__pyx_pf_18_neighbors_at_link_neighbors_at_link(CYTHON_UNUSED P
       __pyx_t_8 = 3;
       if (__pyx_t_12 < 0) __pyx_t_12 += __pyx_pybuffernd_out.diminfo[0].shape;
       if (__pyx_t_8 < 0) __pyx_t_8 += __pyx_pybuffernd_out.diminfo[1].shape;
-      *__Pyx_BufPtrStrided2d(__pyx_t_18_neighbors_at_link_DTYPE_t *, __pyx_pybuffernd_out.rcbuffer->pybuffer.buf, __pyx_t_12, __pyx_pybuffernd_out.diminfo[0].strides, __pyx_t_8, __pyx_pybuffernd_out.diminfo[1].strides) = (__pyx_v_link - __pyx_v_stride);
+      *__Pyx_BufPtrStrided2d(__pyx_t_6turb2d_18_neighbors_at_link_DTYPE_t *, __pyx_pybuffernd_out.rcbuffer->pybuffer.buf, __pyx_t_12, __pyx_pybuffernd_out.diminfo[0].strides, __pyx_t_8, __pyx_pybuffernd_out.diminfo[1].strides) = (__pyx_v_link - __pyx_v_stride);
 
-      /* "_neighbors_at_link.pyx":42
+      /* "turb2d/_neighbors_at_link.pyx":42
  *       out[i, 2] = link - 1
  * 
  *     if not is_bottom:             # <<<<<<<<<<<<<<
@@ -5269,7 +5269,7 @@ static PyObject *__pyx_pf_18_neighbors_at_link_neighbors_at_link(CYTHON_UNUSED P
     }
   }
 
-  /* "_neighbors_at_link.pyx":10
+  /* "turb2d/_neighbors_at_link.pyx":10
  * 
  * 
  * @cython.boundscheck(False)             # <<<<<<<<<<<<<<
@@ -5292,7 +5292,7 @@ static PyObject *__pyx_pf_18_neighbors_at_link_neighbors_at_link(CYTHON_UNUSED P
     __Pyx_SafeReleaseBuffer(&__pyx_pybuffernd_links.rcbuffer->pybuffer);
     __Pyx_SafeReleaseBuffer(&__pyx_pybuffernd_out.rcbuffer->pybuffer);
   __Pyx_ErrRestore(__pyx_type, __pyx_value, __pyx_tb);}
-  __Pyx_AddTraceback("_neighbors_at_link.neighbors_at_link", __pyx_clineno, __pyx_lineno, __pyx_filename);
+  __Pyx_AddTraceback("turb2d._neighbors_at_link.neighbors_at_link", __pyx_clineno, __pyx_lineno, __pyx_filename);
   __pyx_r = NULL;
   goto __pyx_L2;
   __pyx_L0:;
@@ -5345,7 +5345,6 @@ static int __Pyx_CreateStringTabAndInitStrings(void) {
     {&__pyx_n_s_n_links, __pyx_k_n_links, sizeof(__pyx_k_n_links), 0, 0, 1, 1},
     {&__pyx_n_s_name, __pyx_k_name, sizeof(__pyx_k_name), 0, 0, 1, 1},
     {&__pyx_n_s_neighbors_at_link, __pyx_k_neighbors_at_link, sizeof(__pyx_k_neighbors_at_link), 0, 0, 1, 1},
-    {&__pyx_n_s_neighbors_at_link_2, __pyx_k_neighbors_at_link_2, sizeof(__pyx_k_neighbors_at_link_2), 0, 0, 1, 1},
     {&__pyx_n_s_np, __pyx_k_np, sizeof(__pyx_k_np), 0, 0, 1, 1},
     {&__pyx_n_s_numpy, __pyx_k_numpy, sizeof(__pyx_k_numpy), 0, 0, 1, 1},
     {&__pyx_kp_s_numpy__core_multiarray_failed_to, __pyx_k_numpy__core_multiarray_failed_to, sizeof(__pyx_k_numpy__core_multiarray_failed_to), 0, 0, 1, 0},
@@ -5356,6 +5355,7 @@ static int __Pyx_CreateStringTabAndInitStrings(void) {
     {&__pyx_n_s_spec, __pyx_k_spec, sizeof(__pyx_k_spec), 0, 0, 1, 1},
     {&__pyx_n_s_stride, __pyx_k_stride, sizeof(__pyx_k_stride), 0, 0, 1, 1},
     {&__pyx_n_s_test, __pyx_k_test, sizeof(__pyx_k_test), 0, 0, 1, 1},
+    {&__pyx_n_s_turb2d__neighbors_at_link, __pyx_k_turb2d__neighbors_at_link, sizeof(__pyx_k_turb2d__neighbors_at_link), 0, 0, 1, 1},
     {&__pyx_kp_s_turb2d__neighbors_at_link_pyx, __pyx_k_turb2d__neighbors_at_link_pyx, sizeof(__pyx_k_turb2d__neighbors_at_link_pyx), 0, 0, 1, 0},
     {0, 0, 0, 0, 0, 0, 0}
   };
@@ -5397,7 +5397,7 @@ static CYTHON_SMALL_CODE int __Pyx_InitCachedConstants(void) {
   __Pyx_GOTREF(__pyx_tuple__2);
   __Pyx_GIVEREF(__pyx_tuple__2);
 
-  /* "_neighbors_at_link.pyx":10
+  /* "turb2d/_neighbors_at_link.pyx":10
  * 
  * 
  * @cython.boundscheck(False)             # <<<<<<<<<<<<<<
@@ -5806,14 +5806,14 @@ if (!__Pyx_RefNanny) {
   #if PY_MAJOR_VERSION < 3 && (__PYX_DEFAULT_STRING_ENCODING_IS_ASCII || __PYX_DEFAULT_STRING_ENCODING_IS_DEFAULT)
   if (__Pyx_init_sys_getdefaultencoding_params() < 0) __PYX_ERR(0, 1, __pyx_L1_error)
   #endif
-  if (__pyx_module_is_main__neighbors_at_link) {
+  if (__pyx_module_is_main_turb2d___neighbors_at_link) {
     if (PyObject_SetAttr(__pyx_m, __pyx_n_s_name, __pyx_n_s_main) < 0) __PYX_ERR(0, 1, __pyx_L1_error)
   }
   #if PY_MAJOR_VERSION >= 3
   {
     PyObject *modules = PyImport_GetModuleDict(); if (unlikely(!modules)) __PYX_ERR(0, 1, __pyx_L1_error)
-    if (!PyDict_GetItemString(modules, "_neighbors_at_link")) {
-      if (unlikely((PyDict_SetItemString(modules, "_neighbors_at_link", __pyx_m) < 0))) __PYX_ERR(0, 1, __pyx_L1_error)
+    if (!PyDict_GetItemString(modules, "turb2d._neighbors_at_link")) {
+      if (unlikely((PyDict_SetItemString(modules, "turb2d._neighbors_at_link", __pyx_m) < 0))) __PYX_ERR(0, 1, __pyx_L1_error)
     }
   }
   #endif
@@ -5834,7 +5834,7 @@ if (!__Pyx_RefNanny) {
   if (__Pyx_patch_abc() < 0) __PYX_ERR(0, 1, __pyx_L1_error)
   #endif
 
-  /* "_neighbors_at_link.pyx":1
+  /* "turb2d/_neighbors_at_link.pyx":1
  * import numpy as np             # <<<<<<<<<<<<<<
  * cimport numpy as np
  * cimport cython
@@ -5844,7 +5844,7 @@ if (!__Pyx_RefNanny) {
   if (PyDict_SetItem(__pyx_d, __pyx_n_s_np, __pyx_t_2) < 0) __PYX_ERR(0, 1, __pyx_L1_error)
   __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
 
-  /* "_neighbors_at_link.pyx":6
+  /* "turb2d/_neighbors_at_link.pyx":6
  * 
  * 
  * DTYPE = np.int32             # <<<<<<<<<<<<<<
@@ -5859,19 +5859,19 @@ if (!__Pyx_RefNanny) {
   if (PyDict_SetItem(__pyx_d, __pyx_n_s_DTYPE, __pyx_t_3) < 0) __PYX_ERR(0, 6, __pyx_L1_error)
   __Pyx_DECREF(__pyx_t_3); __pyx_t_3 = 0;
 
-  /* "_neighbors_at_link.pyx":10
+  /* "turb2d/_neighbors_at_link.pyx":10
  * 
  * 
  * @cython.boundscheck(False)             # <<<<<<<<<<<<<<
  * def neighbors_at_link(
  *     np.ndarray[DTYPE_t, ndim=1] links,
  */
-  __pyx_t_3 = __Pyx_CyFunction_New(&__pyx_mdef_18_neighbors_at_link_1neighbors_at_link, 0, __pyx_n_s_neighbors_at_link, NULL, __pyx_n_s_neighbors_at_link_2, __pyx_d, ((PyObject *)__pyx_codeobj__5)); if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 10, __pyx_L1_error)
+  __pyx_t_3 = __Pyx_CyFunction_New(&__pyx_mdef_6turb2d_18_neighbors_at_link_1neighbors_at_link, 0, __pyx_n_s_neighbors_at_link, NULL, __pyx_n_s_turb2d__neighbors_at_link, __pyx_d, ((PyObject *)__pyx_codeobj__5)); if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 10, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_3);
   if (PyDict_SetItem(__pyx_d, __pyx_n_s_neighbors_at_link, __pyx_t_3) < 0) __PYX_ERR(0, 10, __pyx_L1_error)
   __Pyx_DECREF(__pyx_t_3); __pyx_t_3 = 0;
 
-  /* "_neighbors_at_link.pyx":1
+  /* "turb2d/_neighbors_at_link.pyx":1
  * import numpy as np             # <<<<<<<<<<<<<<
  * cimport numpy as np
  * cimport cython
@@ -5889,7 +5889,7 @@ if (!__Pyx_RefNanny) {
   __Pyx_XDECREF(__pyx_t_3);
   if (__pyx_m) {
     if (__pyx_d && stringtab_initialized) {
-      __Pyx_AddTraceback("init _neighbors_at_link", __pyx_clineno, __pyx_lineno, __pyx_filename);
+      __Pyx_AddTraceback("init turb2d._neighbors_at_link", __pyx_clineno, __pyx_lineno, __pyx_filename);
     }
     #if !CYTHON_USE_MODULE_STATE
     Py_CLEAR(__pyx_m);
@@ -5903,7 +5903,7 @@ if (!__Pyx_RefNanny) {
     }
     #endif
   } else if (!PyErr_Occurred()) {
-    PyErr_SetString(PyExc_ImportError, "init _neighbors_at_link");
+    PyErr_SetString(PyExc_ImportError, "init turb2d._neighbors_at_link");
   }
   __pyx_L0:;
   __Pyx_RefNannyFinishContext();
