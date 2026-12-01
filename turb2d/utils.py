@@ -148,7 +148,8 @@ def create_init_flow_region(
        [x, y] coordinates of center of initial flow region
     """
     # check number of grain size classes
-    if type(initial_flow_concentration) is float:
+    # (np.ndim() also accepts numpy scalars such as np.float64 and int values)
+    if np.ndim(initial_flow_concentration) == 0:
         initial_flow_concentration_i = np.array([initial_flow_concentration])
     else:
         initial_flow_concentration_i = np.array(initial_flow_concentration).reshape(
