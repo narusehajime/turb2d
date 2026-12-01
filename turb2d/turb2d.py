@@ -860,12 +860,12 @@ class TurbidityCurrent2D(Component):
             # the end of the loop of one local time step
             self.first_step = False
 
+            # add local dt to the timer "local elapsed time"
+            local_elapsed_time += self.dt_local
+
             # Calculation is terminated if global dt is not specified.
             if dt is np.inf:
                 break
-
-            # add local dt to the timer "local elapsed time"
-            local_elapsed_time += self.dt_local
 
         # This is the end of the calculation
         # Update bed thickness and record results in the grid
