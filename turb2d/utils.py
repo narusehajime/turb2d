@@ -330,7 +330,8 @@ def create_init_flow_region_surge(
        [x, y] coordinates of center of initial flow region
     """
     # check number of grain size classes
-    if type(initial_flow_concentration) is float:
+    # (np.ndim() also accepts numpy scalars such as np.float64 and int values)
+    if np.ndim(initial_flow_concentration) == 0:
         initial_flow_concentration_i = np.array([initial_flow_concentration])
     else:
         initial_flow_concentration_i = np.array(initial_flow_concentration).reshape(
@@ -374,7 +375,7 @@ def create_init_flow_region_surge(
         grid.at_link["flow__vertical_velocity"][:] = 0.0
 
     # check circular initial flow region (initial_flow_radius = float) or rectangular (initial_flow_radius = [x_half_length, y_half_length])
-    if type(initial_region_radius) is float:
+    if np.ndim(initial_region_radius) == 0:
         initial_flow_region = (
             (grid.node_x - initial_region_center[0]) ** 2
             + (grid.node_y - initial_region_center[1]) ** 2
@@ -457,7 +458,8 @@ def create_init_flow_region_cont(
     """
 
     # check number of grain size classes
-    if type(flow_sediment_concentration) is float:
+    # (np.ndim() also accepts numpy scalars such as np.float64 and int values)
+    if np.ndim(flow_sediment_concentration) == 0:
         flow_sediment_concentration_i = np.array([flow_sediment_concentration])
     else:
         flow_sediment_concentration_i = np.array(flow_sediment_concentration).reshape(

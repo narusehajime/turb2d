@@ -242,10 +242,8 @@ class TurbidityCurrent2D(Component):
         self.Cf = Cf
         self.g = g
         self.R = R
-        if type(Ds) is float:
-            self.Ds = np.array([Ds]).reshape(1, 1)
-        else:
-            self.Ds = np.array(Ds).reshape(len(Ds), 1)
+        # a scalar (float, int or numpy scalar) or a sequence of grain sizes
+        self.Ds = np.asarray(Ds, dtype=float).reshape(-1, 1)
         self.number_gclass = len(self.Ds)
         self.Ch_w = Ch_w
         self.h_w = h_w
