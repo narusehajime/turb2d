@@ -25,7 +25,7 @@ def neighbors_at_link(
   for i in range(links.shape[0]):
     link = links[i]
 
-    is_top = link > (n_links - stride)
+    is_top = link >= (n_links - stride)
     is_bottom = link < stride
     is_left = link % stride == 0 or (link + shape[1]) % stride == 0
     is_right = (link - (shape[1] - 2)) % stride == 0 or (link + 1) % stride == 0

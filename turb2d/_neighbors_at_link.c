@@ -5016,7 +5016,7 @@ static PyObject *__pyx_pf_18_neighbors_at_link_neighbors_at_link(CYTHON_UNUSED P
  *   for i in range(links.shape[0]):
  *     link = links[i]             # <<<<<<<<<<<<<<
  * 
- *     is_top = link > (n_links - stride)
+ *     is_top = link >= (n_links - stride)
  */
     __pyx_t_8 = __pyx_v_i;
     if (__pyx_t_8 < 0) __pyx_t_8 += __pyx_pybuffernd_links.diminfo[0].shape;
@@ -5025,18 +5025,18 @@ static PyObject *__pyx_pf_18_neighbors_at_link_neighbors_at_link(CYTHON_UNUSED P
     /* "_neighbors_at_link.pyx":28
  *     link = links[i]
  * 
- *     is_top = link > (n_links - stride)             # <<<<<<<<<<<<<<
+ *     is_top = link >= (n_links - stride)             # <<<<<<<<<<<<<<
  *     is_bottom = link < stride
  *     is_left = link % stride == 0 or (link + shape[1]) % stride == 0
  */
-    __pyx_t_5 = __Pyx_PyBool_FromLong((__pyx_v_link > (__pyx_v_n_links - __pyx_v_stride))); if (unlikely(!__pyx_t_5)) __PYX_ERR(0, 28, __pyx_L1_error)
+    __pyx_t_5 = __Pyx_PyBool_FromLong((__pyx_v_link >= (__pyx_v_n_links - __pyx_v_stride))); if (unlikely(!__pyx_t_5)) __PYX_ERR(0, 28, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_5);
     __Pyx_XDECREF_SET(__pyx_v_is_top, __pyx_t_5);
     __pyx_t_5 = 0;
 
     /* "_neighbors_at_link.pyx":29
  * 
- *     is_top = link > (n_links - stride)
+ *     is_top = link >= (n_links - stride)
  *     is_bottom = link < stride             # <<<<<<<<<<<<<<
  *     is_left = link % stride == 0 or (link + shape[1]) % stride == 0
  *     is_right = (link - (shape[1] - 2)) % stride == 0 or (link + 1) % stride == 0
@@ -5047,7 +5047,7 @@ static PyObject *__pyx_pf_18_neighbors_at_link_neighbors_at_link(CYTHON_UNUSED P
     __pyx_t_5 = 0;
 
     /* "_neighbors_at_link.pyx":30
- *     is_top = link > (n_links - stride)
+ *     is_top = link >= (n_links - stride)
  *     is_bottom = link < stride
  *     is_left = link % stride == 0 or (link + shape[1]) % stride == 0             # <<<<<<<<<<<<<<
  *     is_right = (link - (shape[1] - 2)) % stride == 0 or (link + 1) % stride == 0

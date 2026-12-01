@@ -30,8 +30,6 @@ def set_up_neighbor_arrays(tc):
     ).copy()
     tc.link_east = neighbor_links[:, 0]
     tc.link_north = neighbor_links[:, 1]
-    # This is to fix a bug in links.neighbors_at_link
-    tc.link_north[tc.link_north == tc.grid.number_of_links] = -1
     tc.link_west = neighbor_links[:, 2]
     tc.link_south = neighbor_links[:, 3]
 
