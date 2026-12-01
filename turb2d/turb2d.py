@@ -943,6 +943,8 @@ class TurbidityCurrent2D(Component):
                 out_dfdx=self.dKhdx_temp,
                 out_dfdy=self.dKhdy_temp,
             )
+            # CIP移流のアンダーシュートで生じた負の乱流エネルギーを除去
+            np.maximum(self.Kh_temp, 0.0, out=self.Kh_temp)
 
         # remove abnormal values
         self._remove_abnormal_values()
@@ -2226,9 +2228,9 @@ class TurbidityCurrent2D(Component):
         self.U_temp[:] = self.U[:]
         self.U_node_temp[:] = self.U_node[:]
         if self.model == "4eq":
-            self.Kh_temp = self.Kh[:]
-            self.dKhdx_temp = self.dKhdx[:]
-            self.dKhdy_temp = self.dKhdy[:]
+            self.Kh_temp[:] = self.Kh[:]
+            self.dKhdx_temp[:] = self.dKhdx[:]
+            self.dKhdy_temp[:] = self.dKhdy[:]
 
     def copy_values_to_grid(self):
         """Copy flow parameters to grid"""
