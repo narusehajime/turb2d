@@ -9,6 +9,7 @@ from .utils import (
 )
 from .wetdry import find_wet_grids, process_partial_wet_grids
 from .sediment_func import get_es, get_ew, get_ws, get_det_rate, get_bedload
+from .sediment_func import ES_FUNCTIONS
 from .cip import update_gradient, update_gradient2
 from .cip import CIP2D, Jameson, SOR
 from landlab.io.native_landlab import save_grid
@@ -221,7 +222,7 @@ class TurbidityCurrent2D(Component):
             turn on the function for ambient water detrainment
         sed_entrainment_func: string, optional
             Choose the function to be used for sediment entrainment. Default
-            is 'GP1991field', and other options are: 'GP1991exp', 'vanRijn1984'
+            is 'GP1991field', and the other option is 'GP1991exp'
         no_erosion: boolean, optional
             If True, bed cannot be eroded
         model: string, optional
@@ -264,6 +265,11 @@ class TurbidityCurrent2D(Component):
         self.suspension = suspension
         self.bedload_transport = bedload_transport
         self.sed_entrainment_func = sed_entrainment_func
+        if sed_entrainment_func not in ES_FUNCTIONS:
+            raise ValueError(
+                "Unknown sed_entrainment_func '{}'. Available functions are: "
+                "{}".format(sed_entrainment_func, ", ".join(ES_FUNCTIONS))
+            )
         self.model = model
         self.karman = 0.4
         self.no_erosion = no_erosion

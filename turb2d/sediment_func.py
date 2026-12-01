@@ -103,10 +103,13 @@ def get_ws(R, g, Ds, nu):
     return ws
 
 
+# Names of the empirical functions available in get_es()
+ES_FUNCTIONS = ("GP1991field", "GP1991exp")
+
+
 def get_es(R, g, Ds, nu, u_star, function="GP1991field", out=None):
     """Calculate entrainment rate of basal sediment to suspension using
-    empirical functions proposed by Garcia and Parker (1991),
-    van Rijn (1984), or Dorrell (2018)
+    the empirical function proposed by Garcia and Parker (1991)
 
     Parameters
     --------------
@@ -139,15 +142,23 @@ def get_es(R, g, Ds, nu, u_star, function="GP1991field", out=None):
         dimensionless entrainment rate of basal sediment into
         suspension
 
-
-
+    Raises
+    ---------------
+    ValueError
+        If function is not one of ES_FUNCTIONS.
     """
+    if function not in ES_FUNCTIONS:
+        raise ValueError(
+            "Unknown sediment entrainment function '{}'. Available functions "
+            "are: {}".format(function, ", ".join(ES_FUNCTIONS))
+        )
+
     if out is None:
         out = np.zeros([len(Ds), len(u_star)])
 
     if function == "GP1991field":
         _gp1991(R, g, Ds, nu, u_star, p=0.1, out=out)
-    if function == "GP1991exp":
+    elif function == "GP1991exp":
         _gp1991(R, g, Ds, nu, u_star, p=1.0, out=out)
 
     return out
