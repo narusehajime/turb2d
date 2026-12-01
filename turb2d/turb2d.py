@@ -120,12 +120,13 @@ class TurbidityCurrent2D(Component):
         "flow__sediment_concentration_total": "Total sediment concentration",
         "flow__TKE": "Turbulent kinetic energy",
         "topographic__elevation": "The land surface elevation.",
-        "bed__thickness": "The bed thickness",
+        "bed__thickness": "Thickness of the deposit including pores"
+        " (change of the bed elevation from the initial topography)",
         "flow__surface_elevation": "Elevation of flow surface",
         "bed__active_layer_fraction_i": "Fraction of "
         "the ith grain size class in active layer",
         "bed__sediment_volume_per_unit_area_i": "Sediment volume per"
-        " unit area of the ith grain size class",
+        " unit area of the ith grain size class, excluding pores",
     }
 
     def __init__(
@@ -737,7 +738,10 @@ class TurbidityCurrent2D(Component):
             self.bed_thick_i[i, :] = self.grid["node"][
                 "bed__sediment_volume_per_unit_area_" + str(i)
             ]
-        self.bed_thick[:] = np.sum(self.bed_thick_i, axis=0)
+        # bed__thickness is the deposit thickness including pores, which is
+        # not the sum of bed_thick_i (sediment volume excluding pores).
+        self.bed_thick = self.grid["node"]["bed__thickness"]
+        self.bed_thick[:] = self.eta - self.eta_init
         self.u = self.grid["link"]["flow__horizontal_velocity"]
         self.v = self.grid["link"]["flow__vertical_velocity"]
         self.u_node = self.grid["node"]["flow__horizontal_velocity_at_node"]
@@ -866,7 +870,7 @@ class TurbidityCurrent2D(Component):
         # This is the end of the calculation
         # Update bed thickness and record results in the grid
         self.elapsed_time += local_elapsed_time
-        self.bed_thick = self.eta - self.eta_init
+        self.bed_thick[:] = self.eta - self.eta_init
         self.copy_values_to_grid()
 
     def _advection_phase(self):
