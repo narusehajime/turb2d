@@ -954,7 +954,7 @@ class TurbidityCurrent2D(Component):
                 out_dfdx=self.dKhdx_temp,
                 out_dfdy=self.dKhdy_temp,
             )
-            # CIP移流のアンダーシュートで生じた負の乱流エネルギーを除去
+            # remove negative TKE caused by undershoot of the CIP advection
             np.maximum(self.Kh_temp, 0.0, out=self.Kh_temp)
 
         # remove abnormal values
