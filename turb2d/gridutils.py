@@ -30,8 +30,6 @@ def set_up_neighbor_arrays(tc):
     ).copy()
     tc.link_east = neighbor_links[:, 0]
     tc.link_north = neighbor_links[:, 1]
-    # This is to fix a bug in links.neighbors_at_link
-    tc.link_north[tc.link_north == tc.grid.number_of_links] = -1
     tc.link_west = neighbor_links[:, 2]
     tc.link_south = neighbor_links[:, 3]
 
@@ -208,9 +206,9 @@ def map_links_to_nodes(
     if dudx is not None:
         dudx[dry_links] = 0
     if dudy is not None:
-        dvdy[dry_links] = 0
+        dudy[dry_links] = 0
     if dvdx is not None:
-        dudx[dry_links] = 0
+        dvdx[dry_links] = 0
     if dvdy is not None:
         dvdy[dry_links] = 0
     if Kh is not None:
@@ -420,8 +418,6 @@ def map_nodes_to_links(
                 west_node_at_horizontal_link,
                 out=Ch_link_i[i, :],
             )
-    if Ch_link is not None:
-        Ch_link = np.sum(Ch_link_i, axis=0)
 
     if dhdx is not None:
         dhdx[tc.dry_nodes] = 0
@@ -478,6 +474,12 @@ def map_nodes_to_links(
             h=h, Ch_i=Ch_i, h_link=h_link, Ch_link_i=Ch_link_i, eta=eta
         )
 
+    # total volume of suspended sediment at links (after boundary conditions
+    # are applied to Ch_link_i). Write in place so that the caller's array
+    # is updated.
+    if (Ch_link is not None) and (Ch_link_i is not None):
+        Ch_link[:] = np.sum(Ch_link_i, axis=0)
+
 
 def map_mean_of_link_nodes_to_link(
     f,
@@ -488,10 +490,18 @@ def map_mean_of_link_nodes_to_link(
     east_node_at_horizontal_link,
     west_node_at_horizontal_link,
     out=None,
+    number_of_links=None,
 ):
-    """map mean of parameters at nodes to link"""
+    """map mean of parameters at nodes to link
+
+    f holds values at nodes, so the size of the output (the number of
+    links) cannot be determined from it. Give either out or
+    number_of_links.
+    """
     if out is None:
-        out = np.zeros(f.shape[0], dtype=np.int64)
+        if number_of_links is None:
+            raise ValueError("Either out or number_of_links must be given")
+        out = np.zeros(number_of_links, dtype=float)
 
     out[horizontal_link] = (
         f[east_node_at_horizontal_link] + f[west_node_at_horizontal_link]
@@ -869,6 +879,19 @@ def adjust_negative_values(
         # print("Forester filter failed to fix negative values")
 
     return out_f
+
+
+def _guess_at_location(grid, names):
+    """Guess the location ('node' or 'cell') where the fields `names` are
+    defined. Return None if `names` is None or if the location cannot be
+    determined.
+    """
+    if names is None:
+        return None
+    for at in ("node", "cell"):
+        if all(name in grid[at] for name in names):
+            return at
+    return None
 
 
 def write_netcdf(

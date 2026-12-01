@@ -10,7 +10,7 @@ with open("LICENSE") as f:
     license = f.read()
 
 ext_neighbors_at_link = Extension(
-    "_neighbors_at_link",
+    "turb2d._neighbors_at_link",
     sources=["turb2d/_neighbors_at_link.pyx"],
     include_dirs=[np.get_include()],
 )

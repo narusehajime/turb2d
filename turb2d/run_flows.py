@@ -74,6 +74,13 @@ class RunMultiFlows():
 
     def run_flow(self, init_values):
         """ Run a flow to obtain the objective function
+
+        Returns
+        -------
+        init_values : list
+            [run id, initial concentration, radius, height]
+        bed_thick : ndarray
+            bed thickness on the raster of the grid
         """
 
         # Produce flow object
@@ -95,9 +102,9 @@ class RunMultiFlows():
         bed_thick = tc.grid.node_vector_to_raster(
             tc.grid.at_node['bed__thickness'])
 
-        self.save_data(init_values, bed_thick)
-
         print('Run no. {} finished'.format(init_values[0]))
+
+        return init_values, bed_thick
 
     def save_data(self, init_values, bed_thick_i):
         """Save result to a data file.
@@ -133,11 +140,17 @@ class RunMultiFlows():
         for i in range(len(C_ini)):
             init_value_list.append([i, C_ini[i], r_ini[i], h_ini[i]])
 
-        # run flows using multiple processors
+        # run flows using multiple processors. The results are written to
+        # the data file only by this (parent) process, because writing to
+        # one netCDF file from several processes at once can corrupt it.
         pool = mp.Pool(self.processors)
-        pool.map(self.run_flow, init_value_list)
-        pool.join()
-        pool.close()
+        try:
+            for init_values, bed_thick in pool.imap_unordered(
+                    self.run_flow, init_value_list):
+                self.save_data(init_values, bed_thick)
+        finally:
+            pool.close()
+            pool.join()
 
     def create_datafile(self):
 

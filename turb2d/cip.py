@@ -349,14 +349,14 @@ def shock_dissipation(
     if out is None:
         out = np.zeros(n)
 
-    nu_i = np.zeros(n, dtype=np.float)
-    nu_j = np.zeros(n, dtype=np.float)
-    eps_i_half2 = np.zeros(n, dtype=np.float)
-    # eps_i_half4 = np.zeros(n, dtype=np.float)
-    eps_j_half2 = np.zeros(n, dtype=np.float)
-    # eps_j_half4 = np.zeros(n, dtype=np.float)
-    d_i_half = np.zeros(n, dtype=np.float)
-    d_j_half = np.zeros(n, dtype=np.float)
+    nu_i = np.zeros(n, dtype=float)
+    nu_j = np.zeros(n, dtype=float)
+    eps_i_half2 = np.zeros(n, dtype=float)
+    # eps_i_half4 = np.zeros(n, dtype=float)
+    eps_j_half2 = np.zeros(n, dtype=float)
+    # eps_j_half4 = np.zeros(n, dtype=float)
+    d_i_half = np.zeros(n, dtype=float)
+    d_j_half = np.zeros(n, dtype=float)
     north = north_id[core]
     south = south_id[core]
     east = east_id[core]
@@ -413,9 +413,9 @@ def update_gradient(
     """Update gradients when main variables are updated"""
 
     if out_dfdx is None:
-        out_dfdx = np.zeros(dfdx.shape[0], dtype=np.float)
+        out_dfdx = np.zeros(dfdx.shape[0], dtype=float)
     if out_dfdy is None:
-        out_dfdx = np.zeros(dfdy.shape[0], dtype=np.float)
+        out_dfdy = np.zeros(dfdy.shape[0], dtype=float)
 
     # non-advection term
     out_dfdx[core] = dfdx[core] + (
@@ -425,6 +425,8 @@ def update_gradient(
     out_dfdy[core] = dfdy[core] + (
         (f_new[north] - f[north]) - (f_new[south] - f[south])
     ) / (2 * dx)
+
+    return out_dfdx, out_dfdy
 
 
 def update_gradient2(
@@ -446,9 +448,9 @@ def update_gradient2(
     """Update gradients when main variables are updated"""
 
     if out_dfdx is None:
-        out_dfdx = np.zeros(dfdx.shape[0], dtype=np.float)
+        out_dfdx = np.zeros(dfdx.shape[0], dtype=float)
     if out_dfdy is None:
-        out_dfdx = np.zeros(dfdy.shape[0], dtype=np.float)
+        out_dfdy = np.zeros(dfdy.shape[0], dtype=float)
 
     # non-advection term
     out_dfdx[core] = (
@@ -467,6 +469,8 @@ def update_gradient2(
         )
         * dt
     )
+
+    return out_dfdx, out_dfdy
 
 
 class CIP2D:
@@ -1038,7 +1042,34 @@ class Jameson:
 
 
 class SOR:
-    """SOR method to solve inverse matrix"""
+    """SOR method to solve the 5-point linear system
+
+        a p + b p_east + c p_west + d p_north + e p_south = g
+
+    The nodes are updated in red-black (checkerboard) order, so that each
+    half sweep uses the values updated in the previous half sweep
+    (Gauss-Seidel) while staying vectorized.
+
+    Parameters
+    ----------------
+    number_of_nodes : int
+        number of nodes in the grid
+    node_east, node_west, node_north, node_south : ndarray, int
+        ids of the neighbor nodes
+    implicit_threshold : float
+        the iteration stops when the L2 norm of the update relative to the
+        L2 norm of the solution falls below this value
+    max_loop : int
+        maximum number of iterations
+    omega : float
+        relaxation factor (0 < omega < 2). 1.0 gives Gauss-Seidel.
+    update_boundary_conditions : function
+        function to apply the boundary conditions to the solution
+    shape : tuple of int, optional
+        (number of rows, number of columns) of the raster grid. It is used
+        to split the nodes into red and black ones. If None, all nodes are
+        updated at once (weighted Jacobi method).
+    """
 
     def __init__(
         self,
@@ -1049,19 +1080,27 @@ class SOR:
         node_south,
         implicit_threshold,
         max_loop,
-        alpha,
+        omega,
         update_boundary_conditions,
+        shape=None,
     ):
 
         self.implicit_threshold = implicit_threshold
         self.max_loop = max_loop
-        self.alpha = alpha
+        self.omega = omega
         self.update_boundary_conditions = update_boundary_conditions
 
         self.node_east = node_east
         self.node_west = node_west
         self.node_north = node_north
         self.node_south = node_south
+
+        # color of nodes for the red-black ordering
+        if shape is None:
+            self.color = np.zeros(number_of_nodes, dtype=int)
+        else:
+            node_id = np.arange(number_of_nodes)
+            self.color = (node_id // shape[1] + node_id % shape[1]) % 2
 
         self.a = np.empty(number_of_nodes)
         self.b = np.empty(number_of_nodes)
@@ -1077,25 +1116,33 @@ class SOR:
             out = np.zeros_like(p)
 
         out[:] = p[:]
-        err = 100.0
-        count = 0
-        core_size = core.shape[0]
+        if core.shape[0] == 0:
+            return out
 
-        while err > self.implicit_threshold:
-            self.w[core] = (
-                self.g[core]
-                - self.b[core] * out[self.node_east[core]]
-                - self.c[core] * out[self.node_west[core]]
-                - self.d[core] * out[self.node_north[core]]
-                - self.e[core] * out[self.node_south[core]]
-            ) / self.a[core]
-            err = np.linalg.norm(self.w[core] - out[core]) / (core_size + 1.0 * 10**-20)
-            out[core] = out[core] * (1 - self.alpha) + self.alpha * self.w[core]
-            self.update_boundary_conditions(p=out)
+        groups = [core[self.color[core] == color] for color in (0, 1)]
+        groups = [nodes for nodes in groups if nodes.shape[0] > 0]
 
-            count += 1
-            if count == self.max_loop:
-                print("Implicit calculation did not converge")
+        for count in range(1, self.max_loop + 1):
+            update_norm2 = 0.0
+            for nodes in groups:
+                self.w[nodes] = (
+                    self.g[nodes]
+                    - self.b[nodes] * out[self.node_east[nodes]]
+                    - self.c[nodes] * out[self.node_west[nodes]]
+                    - self.d[nodes] * out[self.node_north[nodes]]
+                    - self.e[nodes] * out[self.node_south[nodes]]
+                ) / self.a[nodes]
+                update = self.w[nodes] - out[nodes]
+                update_norm2 += np.dot(update, update)
+                out[nodes] += self.omega * update
+                self.update_boundary_conditions(p=out)
+
+            err = np.sqrt(update_norm2) / (np.linalg.norm(out[core]) + 1.0e-300)
+            if err < self.implicit_threshold:
                 return out
 
+        print(
+            "Implicit calculation did not converge "
+            "(relative update = {:.2e} after {} iterations)".format(err, count)
+        )
         return out

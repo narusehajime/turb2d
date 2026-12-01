@@ -9,6 +9,7 @@ from .utils import (
 )
 from .wetdry import find_wet_grids, process_partial_wet_grids
 from .sediment_func import get_es, get_ew, get_ws, get_det_rate, get_bedload
+from .sediment_func import ES_FUNCTIONS
 from .cip import update_gradient, update_gradient2
 from .cip import CIP2D, Jameson, SOR
 from landlab.io.native_landlab import save_grid
@@ -19,6 +20,7 @@ from . import _links as links
 from landlab import Component, FieldError
 import numpy as np
 import time
+import warnings
 from tqdm import tqdm
 
 """A component of landlab that simulates a turbidity current on 2D grids
@@ -120,12 +122,13 @@ class TurbidityCurrent2D(Component):
         "flow__sediment_concentration_total": "Total sediment concentration",
         "flow__TKE": "Turbulent kinetic energy",
         "topographic__elevation": "The land surface elevation.",
-        "bed__thickness": "The bed thickness",
+        "bed__thickness": "Thickness of the deposit including pores"
+        " (change of the bed elevation from the initial topography)",
         "flow__surface_elevation": "Elevation of flow surface",
         "bed__active_layer_fraction_i": "Fraction of "
         "the ith grain size class in active layer",
         "bed__sediment_volume_per_unit_area_i": "Sediment volume per"
-        " unit area of the ith grain size class",
+        " unit area of the ith grain size class, excluding pores",
     }
 
     def __init__(
@@ -158,6 +161,7 @@ class TurbidityCurrent2D(Component):
         no_erosion=True,
         model="3eq",
         dt_local_limit=5.0,
+        sor_omega=1.0,
         **kwds,
     ):
         """Create a component of turbidity current
@@ -197,7 +201,9 @@ class TurbidityCurrent2D(Component):
         implicit_num: float, optional
             Maximum number of loops for implicit calculation.
         implicit_threshold: float, optional
-            Threshold value to finish the implicit calculation
+            Threshold value to finish the implicit calculation. The
+            iteration stops when the L2 norm of the update of the pressure
+            relative to the L2 norm of the pressure falls below this value.
         r0: float, optional
             Ratio of near-bed concentration to layer-averaged concentration
         C_init: float, optional
@@ -216,12 +222,18 @@ class TurbidityCurrent2D(Component):
             turn on the function for ambient water detrainment
         sed_entrainment_func: string, optional
             Choose the function to be used for sediment entrainment. Default
-            is 'GP1991field', and other options are: 'GP1991exp', 'vanRijn1984'
+            is 'GP1991field', and the other option is 'GP1991exp'
         no_erosion: boolean, optional
             If True, bed cannot be eroded
         model: string, optional
             Choose "3eq" or "4eq" for the three or four equation model of Parker
             (1986)
+        dt_local_limit: float, optional
+            Upper limit of the local time step (s)
+        sor_omega: float, optional
+            Relaxation factor of the SOR solver for the pressure (0 < omega
+            < 2). Default is 1.0 (Gauss-Seidel), which converges fastest
+            because the system is strongly diagonally dominant.
         """
         # First we copy our grid
         self._grid = grid
@@ -232,10 +244,8 @@ class TurbidityCurrent2D(Component):
         self.Cf = Cf
         self.g = g
         self.R = R
-        if type(Ds) is float:
-            self.Ds = np.array([Ds]).reshape(1, 1)
-        else:
-            self.Ds = np.array(Ds).reshape(len(Ds), 1)
+        # a scalar (float, int or numpy scalar) or a sequence of grain sizes
+        self.Ds = np.asarray(Ds, dtype=float).reshape(-1, 1)
         self.number_gclass = len(self.Ds)
         self.Ch_w = Ch_w
         self.h_w = h_w
@@ -255,10 +265,16 @@ class TurbidityCurrent2D(Component):
         self.suspension = suspension
         self.bedload_transport = bedload_transport
         self.sed_entrainment_func = sed_entrainment_func
+        if sed_entrainment_func not in ES_FUNCTIONS:
+            raise ValueError(
+                "Unknown sed_entrainment_func '{}'. Available functions are: "
+                "{}".format(sed_entrainment_func, ", ".join(ES_FUNCTIONS))
+            )
         self.model = model
         self.karman = 0.4
         self.no_erosion = no_erosion
         self.dt_local_limit = dt_local_limit
+        self.sor_omega = sor_omega
         self.alpha_TKE = kwds.pop("alpha_TKE", 0.1)
 
         # Perform the parent class initializer
@@ -287,40 +303,29 @@ class TurbidityCurrent2D(Component):
             self.bed_thick = self._grid.at_node["bed__thickness"]
             self.eta_init = self.eta[:] - self.bed_thick[:]
 
-        try:
-            self.bed_thick_i = np.empty(
-                [self.number_gclass, grid.number_of_nodes], dtype=float
+        # Fields for each grain size class are read if they already exist and
+        # created otherwise, class by class, so that the fields of only some
+        # classes can be given before this component is created.
+        self.bed_thick_i = np.empty(
+            [self.number_gclass, grid.number_of_nodes], dtype=float
+        )
+        self.bed_active_layer = np.empty(
+            [self.number_gclass, grid.number_of_nodes], dtype=float
+        )
+        for i in range(self.number_gclass):
+            self.bed_thick_i[i, :] = self._get_or_add_node_field(
+                "bed__sediment_volume_per_unit_area_" + str(i),
+                self._var_units["bed__sediment_volume_per_unit_area_i"],
+                0.0,
             )
-            for i in range(self.number_gclass):
-                self.bed_thick_i[i, :] = grid.add_zeros(
-                    "bed__sediment_volume_per_unit_area_" + str(i),
-                    at="node",
-                    units=self._var_units["bed__sediment_volume_per_unit_area_i"],
-                )
-        except FieldError:
-            for i in range(self.number_gclass):
-                self.bed_thick_i[i, :] = grid.at_node[
-                    "bed__sediment_volume_per_unit_area_" + str(i)
-                ]
-
-        try:
-            self.bed_active_layer = np.empty(
-                [self.number_gclass, grid.number_of_nodes], dtype=float
+            # The active layer initially contains all grain size classes in
+            # equal fractions (1 / number of classes).
+            self.bed_active_layer[i, :] = self._get_or_add_node_field(
+                "bed__active_layer_fraction_" + str(i),
+                self._var_units["bed__active_layer_fraction_i"],
+                1.0 / self.number_gclass,
             )
-            for i in range(self.number_gclass):
-                self.bed_active_layer[i, :] = (
-                    grid.add_ones(
-                        "bed__active_layer_fraction_" + str(i),
-                        at="node",
-                        units=self._var_units["bed__active_layer_fraction_i"],
-                    )
-                    / self.number_gclass
-                )
-        except FieldError:
-            for i in range(self.number_gclass):
-                self.bed_active_layer[i, :] = grid.at_node[
-                    "bed__active_layer_fraction_" + str(i)
-                ]
+        self._normalize_active_layer_fractions()
 
         try:
             self.h = grid.add_zeros(
@@ -330,29 +335,22 @@ class TurbidityCurrent2D(Component):
             # Field was already set
             self.h = grid.at_node["flow__depth"]
 
-        try:
-            self.C_i = np.empty([self.number_gclass, grid.number_of_nodes])
-            self.Ch_i = np.empty([self.number_gclass, grid.number_of_nodes])
-            for i in range(self.number_gclass):
-                self.C_i[i, :] = grid.add_zeros(
-                    "flow__sediment_concentration_" + str(i),
-                    at="node",
-                    units=self._var_units["flow__sediment_concentration_i"],
-                )
-                self.Ch_i[i, :] = self.C_i[i, :] * self.h
-            self.C = grid.add_zeros(
-                "flow__sediment_concentration_total",
-                at="node",
-                units=self._var_units["flow__sediment_concentration_total"],
+        self.C_i = np.empty([self.number_gclass, grid.number_of_nodes])
+        self.Ch_i = np.empty([self.number_gclass, grid.number_of_nodes])
+        for i in range(self.number_gclass):
+            self.C_i[i, :] = self._get_or_add_node_field(
+                "flow__sediment_concentration_" + str(i),
+                self._var_units["flow__sediment_concentration_i"],
+                0.0,
             )
-            self.Ch = self.C * self.h
-        except FieldError:
-            # Field was already set
-            for i in range(self.number_gclass):
-                self.C_i[i, :] = grid.at_node["flow__sediment_concentration_" + str(i)]
-                self.Ch_i[i, :] = self.C_i[i, :] * self.h
-            self.C = np.sum(self.C_i, axis=0)
-            self.Ch = np.sum(self.Ch_i, axis=0)
+            self.Ch_i[i, :] = self.C_i[i, :] * self.h
+        self.C = self._get_or_add_node_field(
+            "flow__sediment_concentration_total",
+            self._var_units["flow__sediment_concentration_total"],
+            0.0,
+        )
+        self.C[:] = np.sum(self.C_i, axis=0)
+        self.Ch = np.sum(self.Ch_i, axis=0)
 
         try:
             grid.add_zeros(
@@ -661,6 +659,55 @@ class TurbidityCurrent2D(Component):
 
         self.neighbor_flag = False
 
+    def _get_or_add_node_field(self, name, units, initial_value):
+        """Return the node field `name` of the grid. If it does not exist,
+        create it filled with `initial_value`.
+        """
+        if self._grid.has_field(name, at="node"):
+            return self._grid.at_node[name]
+        return self._grid.add_field(
+            name,
+            np.full(self._grid.number_of_nodes, initial_value, dtype=float),
+            at="node",
+            units=units,
+        )
+
+    def _normalize_active_layer_fractions(self, tolerance=1.0e-6):
+        """Make the fractions of grain size classes in the active layer sum
+        to 1 at every node.
+
+        If the sum deviates from 1 by more than `tolerance` at any node (for
+        example, when the fields of only some classes were given), a warning
+        is issued and the fractions are normalized. Nodes where the sum is not
+        positive are reset to equal fractions (1 / number of classes). The
+        result is written back to the grid fields.
+        """
+        total = np.sum(self.bed_active_layer, axis=0)
+        not_positive = ~(total > 0.0)
+        deviation = np.abs(total[~not_positive] - 1.0)
+        if not not_positive.any() and (
+            deviation.size == 0 or deviation.max() <= tolerance
+        ):
+            return
+
+        message = "The sum of bed__active_layer_fraction_i is not 1"
+        if deviation.size > 0 and deviation.max() > tolerance:
+            message += " at {} nodes (maximum deviation {:.3g})".format(
+                np.count_nonzero(deviation > tolerance), deviation.max()
+            )
+        if not_positive.any():
+            message += "; it is not positive at {} nodes, which are reset to "
+            message += "equal fractions"
+            message = message.format(np.count_nonzero(not_positive))
+        warnings.warn(message + ". The fractions are normalized.", stacklevel=3)
+
+        self.bed_active_layer[:, not_positive] = 1.0 / self.number_gclass
+        self.bed_active_layer[:, ~not_positive] /= total[~not_positive]
+        for i in range(self.number_gclass):
+            self._grid.at_node["bed__active_layer_fraction_" + str(i)][:] = (
+                self.bed_active_layer[i, :]
+            )
+
     def calc_time_step(self):
         """Calculate time step"""
 
@@ -727,7 +774,14 @@ class TurbidityCurrent2D(Component):
             self.bed_thick_i[i, :] = self.grid["node"][
                 "bed__sediment_volume_per_unit_area_" + str(i)
             ]
-        self.bed_thick[:] = np.sum(self.bed_thick_i, axis=0)
+            self.bed_active_layer[i, :] = self.grid["node"][
+                "bed__active_layer_fraction_" + str(i)
+            ]
+        self._normalize_active_layer_fractions()
+        # bed__thickness is the deposit thickness including pores, which is
+        # not the sum of bed_thick_i (sediment volume excluding pores).
+        self.bed_thick = self.grid["node"]["bed__thickness"]
+        self.bed_thick[:] = self.eta - self.eta_init
         self.u = self.grid["link"]["flow__horizontal_velocity"]
         self.v = self.grid["link"]["flow__vertical_velocity"]
         self.u_node = self.grid["node"]["flow__horizontal_velocity_at_node"]
@@ -748,8 +802,9 @@ class TurbidityCurrent2D(Component):
             self.node_south,
             self.implicit_threshold,
             self.implicit_num,
-            self.alpha,
+            self.sor_omega,
             self.update_boundary_conditions,
+            shape=self.grid.shape,
         )
         self.jameson = Jameson(self)
 
@@ -845,17 +900,17 @@ class TurbidityCurrent2D(Component):
             # the end of the loop of one local time step
             self.first_step = False
 
+            # add local dt to the timer "local elapsed time"
+            local_elapsed_time += self.dt_local
+
             # Calculation is terminated if global dt is not specified.
             if dt is np.inf:
                 break
 
-            # add local dt to the timer "local elapsed time"
-            local_elapsed_time += self.dt_local
-
         # This is the end of the calculation
         # Update bed thickness and record results in the grid
         self.elapsed_time += local_elapsed_time
-        self.bed_thick = self.eta - self.eta_init
+        self.bed_thick[:] = self.eta - self.eta_init
         self.copy_values_to_grid()
 
     def _advection_phase(self):
@@ -943,6 +998,8 @@ class TurbidityCurrent2D(Component):
                 out_dfdx=self.dKhdx_temp,
                 out_dfdy=self.dKhdy_temp,
             )
+            # remove negative TKE caused by undershoot of the CIP advection
+            np.maximum(self.Kh_temp, 0.0, out=self.Kh_temp)
 
         # remove abnormal values
         self._remove_abnormal_values()
@@ -973,6 +1030,7 @@ class TurbidityCurrent2D(Component):
             u_node=self.u_node,
             v_node=self.v_node,
             Ch_link=self.Ch_link,
+            Ch_link_i=self.Ch_link_i,
             U=self.U,
             U_node=self.U_node,
         )
@@ -1066,6 +1124,7 @@ class TurbidityCurrent2D(Component):
             u_node=self.u_node,
             v_node=self.v_node,
             Ch_link=self.Ch_link,
+            Ch_link_i=self.Ch_link_i,
             U=self.U,
             U_node=self.U_node,
         )
@@ -1238,11 +1297,13 @@ class TurbidityCurrent2D(Component):
         )
 
         # update boundary conditions
+        # (Ch_link_temp is not passed here: map_nodes_to_links() above already
+        # computed it as the sum of Ch_link_i_temp after applying the boundary
+        # conditions. Applying them again would break the consistency.)
         self.update_boundary_conditions(
             h=self.h_temp,
             Ch=self.Ch_temp,
             h_link=self.h_link_temp,
-            Ch_link=self.Ch_link_temp,
             eta=self.eta_temp,
         )
 
@@ -1539,6 +1600,8 @@ class TurbidityCurrent2D(Component):
         #         (1 - Ri - 2.0 * self.Cf / alpha) + self.Cf) / (self.Cf /
         #                                                        alpha)**1.5
 
+        # Cf here is the friction coefficient at equilibrium (the input
+        # value self.Cf), not the instantaneous Cf_link (= alpha * K / U**2).
         beta = alpha**1.5 / self.Cf**0.5
         # K = self.Kh[self.wet_pwet_links] / \
         #     self.h_link_temp[self.wet_pwet_links]
@@ -1568,8 +1631,12 @@ class TurbidityCurrent2D(Component):
         #    )
         # )
 
+        # The production term uses Cf_link, the same friction coefficient as
+        # the momentum equation. In the four-equation model,
+        # u*^2 = alpha * K = Cf_link * U^2, so that
+        # Cf_link * U^3 = u*^2 * U (= alpha * K * U).
         self.Kh_temp[self.wet_pwet_links] += self.dt_local * (
-            (self.Cf + 0.5 * self.ew_link[self.wet_pwet_links])
+            (self.Cf_link[self.wet_pwet_links] + 0.5 * self.ew_link[self.wet_pwet_links])
             * self.U_temp[self.wet_pwet_links]
             * self.U_temp[self.wet_pwet_links]
             * self.U_temp[self.wet_pwet_links]
@@ -1777,6 +1844,7 @@ class TurbidityCurrent2D(Component):
             u_node=self.u_node,
             v_node=self.v_node,
             Ch_link=self.Ch_link,
+            Ch_link_i=self.Ch_link_i,
             U=self.U,
             U_node=self.U_node,
         )
@@ -1841,6 +1909,7 @@ class TurbidityCurrent2D(Component):
             eta=self.eta,
             h_link=self.h_link,
             Ch_link=self.Ch_link,
+            Ch_link_i=self.Ch_link_i,
         )
 
     def update_gradients(self):
@@ -2044,14 +2113,21 @@ class TurbidityCurrent2D(Component):
             out_bed_thick_i = np.empty_like(bed_thick_i)
 
         nodes = self.wet_nodes
+        # Bedload and slope diffusion also move sediment into partially wet
+        # nodes (the core neighbors of wet nodes), so the bed is updated at
+        # both wet and partially wet nodes to conserve sediment mass.
+        bed_nodes = self.wet_pwet_nodes
         dt = self.dt_local
         ws = self.ws
         r0 = self.r0
-        node_east = self.node_east[nodes]
-        node_west = self.node_west[nodes]
-        node_north = self.node_north[nodes]
-        node_south = self.node_south[nodes]
+        node_east = self.node_east[bed_nodes]
+        node_west = self.node_west[bed_nodes]
+        node_north = self.node_north[bed_nodes]
+        node_south = self.node_south[bed_nodes]
         dx = self.grid.dx
+
+        # discard the values of the previous time step
+        self.bed_change_i[:, :] = 0.0
 
         # copy previous values of Ch
         self.Ch_i_prev[:, nodes] = Ch_i[:, nodes]
@@ -2089,6 +2165,10 @@ class TurbidityCurrent2D(Component):
 
         # bedload transport
         if self.bedload_transport == True:
+            # bedload discharge is zero except at wet nodes
+            self.bedload_total[:, :] = 0.0
+            self.bedload_x[:, :] = 0.0
+            self.bedload_y[:, :] = 0.0
             self.bedload_total[:, nodes] = get_bedload(
                 u_star, self.Ds, R=self.R, g=self.g, function="MPM"
             )
@@ -2099,7 +2179,7 @@ class TurbidityCurrent2D(Component):
             self.bedload_y[:, nodes] = (
                 v_node[nodes] / (U_node[nodes] + 1.0e-7) * self.bedload_total[:, nodes]
             )
-            self.bed_change_i[:, nodes] -= (
+            self.bed_change_i[:, bed_nodes] -= (
                 dt
                 / dx
                 / 2.0
@@ -2115,32 +2195,34 @@ class TurbidityCurrent2D(Component):
         self._bed_diffusion_at_high_slope()
 
         # Time development of active layer
-        self.bed_active_layer[:, nodes] += (
+        self.bed_active_layer[:, bed_nodes] += (
             1.0
             / self.la
             * (
-                self.bed_change_i[:, nodes]
-                - np.sum(self.bed_change_i[:, nodes], axis=0)
+                self.bed_change_i[:, bed_nodes]
+                - np.sum(self.bed_change_i[:, bed_nodes], axis=0)
             )
         )
         # remove negative values
-        self.bed_active_layer[:, nodes] = np.where(
-            self.bed_active_layer[:, nodes] < 0.0,
+        self.bed_active_layer[:, bed_nodes] = np.where(
+            self.bed_active_layer[:, bed_nodes] < 0.0,
             1.0e-7,
-            self.bed_active_layer[:, nodes],
+            self.bed_active_layer[:, bed_nodes],
         )
         # Adjust abnormal values in the active layer
-        self.bed_active_layer[:, nodes] /= np.sum(
-            self.bed_active_layer[:, nodes], axis=0
+        self.bed_active_layer[:, bed_nodes] /= np.sum(
+            self.bed_active_layer[:, bed_nodes], axis=0
         )
 
         # Calculate deposition
-        out_bed_thick_i[:, nodes] = bed_thick_i[:, nodes] + self.bed_change_i[:, nodes]
+        out_bed_thick_i[:, bed_nodes] = (
+            bed_thick_i[:, bed_nodes] + self.bed_change_i[:, bed_nodes]
+        )
 
         # Calculate bed elevation change
-        out_eta[nodes] = eta[nodes] + np.sum(self.bed_change_i[:, nodes], axis=0) / (
-            1 - self.lambda_p
-        )
+        out_eta[bed_nodes] = eta[bed_nodes] + np.sum(
+            self.bed_change_i[:, bed_nodes], axis=0
+        ) / (1 - self.lambda_p)
 
         return out_Ch_i, out_eta, out_bed_thick_i
 
@@ -2226,18 +2308,22 @@ class TurbidityCurrent2D(Component):
         self.U_temp[:] = self.U[:]
         self.U_node_temp[:] = self.U_node[:]
         if self.model == "4eq":
-            self.Kh_temp = self.Kh[:]
-            self.dKhdx_temp = self.dKhdx[:]
-            self.dKhdy_temp = self.dKhdy[:]
+            self.Kh_temp[:] = self.Kh[:]
+            self.dKhdx_temp[:] = self.dKhdx[:]
+            self.dKhdy_temp[:] = self.dKhdy[:]
 
     def copy_values_to_grid(self):
         """Copy flow parameters to grid"""
         self.grid.at_node["flow__depth"] = self.h
         self.grid.at_link["flow__horizontal_velocity"] = self.u
         self.grid.at_link["flow__vertical_velocity"] = self.v
+        # Convert Ch_i to C_i at every node that has flow (h > 0), not only at
+        # wet nodes (h > h_w). run_one_step() rebuilds Ch_i as C_i * h from
+        # the grid, so truncating C_i here would delete the suspended sediment
+        # at thin nodes (0 < h <= h_w) on every call.
         self.C_i[:, :] = self.C_init
-        all_wet_nodes = np.where(self.h > self.h_w)
-        self.C_i[:, all_wet_nodes] = self.Ch_i[:, all_wet_nodes] / self.h[all_wet_nodes]
+        has_flow = self.h > 0.0
+        self.C_i[:, has_flow] = self.Ch_i[:, has_flow] / self.h[has_flow]
         for i in range(self.number_gclass):
             self.grid.at_node["flow__sediment_concentration_" + str(i)] = self.C_i[i, :]
             self.grid.at_node["flow_sediment_volume__horizontal_gradient_" + str(i)] = (
@@ -2541,14 +2627,16 @@ def run(
     xlim: [integer, integer], optional
         Range of X axis used in calculation [xmin, xmax]. If this parameter is
          specified, the numerical calculations are performed in the rang of
-         x grids specified by this parameter in the DEM. If this parameter
-         is not specified, whole range of DEM is used.
+         x grids (column indices counted from the west edge) specified by
+         this parameter in the DEM. If this parameter is not specified,
+         whole range of DEM is used.
 
     ylim: [integer, integer], optional
         Range of Y axis used in calculation [ymin, ymax]. If this parameter is
          specified, the numerical calculations are performed in the rang of
-         y grids specified by this parameter in the DEM. If this parameter
-         is not specified, whole range of DEM is used.
+         y grids (row indices counted from the south edge) specified by
+         this parameter in the DEM. If this parameter is not specified,
+         whole range of DEM is used.
 
     filter_size: integer, optional
         Size of the median filter window. If this parameter is specified,
@@ -2579,7 +2667,7 @@ def run(
 
     else:
         grid = create_topography_from_geotiff(
-            "depth500.tif",
+            geotiff_filename,
             xlim=xlim,
             ylim=ylim,
             spacing=grid_spacing,
