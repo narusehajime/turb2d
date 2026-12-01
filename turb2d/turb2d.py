@@ -158,6 +158,7 @@ class TurbidityCurrent2D(Component):
         no_erosion=True,
         model="3eq",
         dt_local_limit=5.0,
+        sor_omega=1.0,
         **kwds,
     ):
         """Create a component of turbidity current
@@ -197,7 +198,9 @@ class TurbidityCurrent2D(Component):
         implicit_num: float, optional
             Maximum number of loops for implicit calculation.
         implicit_threshold: float, optional
-            Threshold value to finish the implicit calculation
+            Threshold value to finish the implicit calculation. The
+            iteration stops when the L2 norm of the update of the pressure
+            relative to the L2 norm of the pressure falls below this value.
         r0: float, optional
             Ratio of near-bed concentration to layer-averaged concentration
         C_init: float, optional
@@ -222,6 +225,12 @@ class TurbidityCurrent2D(Component):
         model: string, optional
             Choose "3eq" or "4eq" for the three or four equation model of Parker
             (1986)
+        dt_local_limit: float, optional
+            Upper limit of the local time step (s)
+        sor_omega: float, optional
+            Relaxation factor of the SOR solver for the pressure (0 < omega
+            < 2). Default is 1.0 (Gauss-Seidel), which converges fastest
+            because the system is strongly diagonally dominant.
         """
         # First we copy our grid
         self._grid = grid
@@ -259,6 +268,7 @@ class TurbidityCurrent2D(Component):
         self.karman = 0.4
         self.no_erosion = no_erosion
         self.dt_local_limit = dt_local_limit
+        self.sor_omega = sor_omega
         self.alpha_TKE = kwds.pop("alpha_TKE", 0.1)
 
         # Perform the parent class initializer
@@ -748,8 +758,9 @@ class TurbidityCurrent2D(Component):
             self.node_south,
             self.implicit_threshold,
             self.implicit_num,
-            self.alpha,
+            self.sor_omega,
             self.update_boundary_conditions,
+            shape=self.grid.shape,
         )
         self.jameson = Jameson(self)
 
