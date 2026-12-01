@@ -490,10 +490,18 @@ def map_mean_of_link_nodes_to_link(
     east_node_at_horizontal_link,
     west_node_at_horizontal_link,
     out=None,
+    number_of_links=None,
 ):
-    """map mean of parameters at nodes to link"""
+    """map mean of parameters at nodes to link
+
+    f holds values at nodes, so the size of the output (the number of
+    links) cannot be determined from it. Give either out or
+    number_of_links.
+    """
     if out is None:
-        out = np.zeros(f.shape[0], dtype=np.int64)
+        if number_of_links is None:
+            raise ValueError("Either out or number_of_links must be given")
+        out = np.zeros(number_of_links, dtype=float)
 
     out[horizontal_link] = (
         f[east_node_at_horizontal_link] + f[west_node_at_horizontal_link]
