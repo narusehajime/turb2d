@@ -2587,14 +2587,16 @@ def run(
     xlim: [integer, integer], optional
         Range of X axis used in calculation [xmin, xmax]. If this parameter is
          specified, the numerical calculations are performed in the rang of
-         x grids specified by this parameter in the DEM. If this parameter
-         is not specified, whole range of DEM is used.
+         x grids (column indices counted from the west edge) specified by
+         this parameter in the DEM. If this parameter is not specified,
+         whole range of DEM is used.
 
     ylim: [integer, integer], optional
         Range of Y axis used in calculation [ymin, ymax]. If this parameter is
          specified, the numerical calculations are performed in the rang of
-         y grids specified by this parameter in the DEM. If this parameter
-         is not specified, whole range of DEM is used.
+         y grids (row indices counted from the south edge) specified by
+         this parameter in the DEM. If this parameter is not specified,
+         whole range of DEM is used.
 
     filter_size: integer, optional
         Size of the median filter window. If this parameter is specified,
