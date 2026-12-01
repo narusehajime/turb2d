@@ -19,6 +19,7 @@ from . import _links as links
 from landlab import Component, FieldError
 import numpy as np
 import time
+import warnings
 from tqdm import tqdm
 
 """A component of landlab that simulates a turbidity current on 2D grids
@@ -296,40 +297,29 @@ class TurbidityCurrent2D(Component):
             self.bed_thick = self._grid.at_node["bed__thickness"]
             self.eta_init = self.eta[:] - self.bed_thick[:]
 
-        try:
-            self.bed_thick_i = np.empty(
-                [self.number_gclass, grid.number_of_nodes], dtype=float
+        # Fields for each grain size class are read if they already exist and
+        # created otherwise, class by class, so that the fields of only some
+        # classes can be given before this component is created.
+        self.bed_thick_i = np.empty(
+            [self.number_gclass, grid.number_of_nodes], dtype=float
+        )
+        self.bed_active_layer = np.empty(
+            [self.number_gclass, grid.number_of_nodes], dtype=float
+        )
+        for i in range(self.number_gclass):
+            self.bed_thick_i[i, :] = self._get_or_add_node_field(
+                "bed__sediment_volume_per_unit_area_" + str(i),
+                self._var_units["bed__sediment_volume_per_unit_area_i"],
+                0.0,
             )
-            for i in range(self.number_gclass):
-                self.bed_thick_i[i, :] = grid.add_zeros(
-                    "bed__sediment_volume_per_unit_area_" + str(i),
-                    at="node",
-                    units=self._var_units["bed__sediment_volume_per_unit_area_i"],
-                )
-        except FieldError:
-            for i in range(self.number_gclass):
-                self.bed_thick_i[i, :] = grid.at_node[
-                    "bed__sediment_volume_per_unit_area_" + str(i)
-                ]
-
-        try:
-            self.bed_active_layer = np.empty(
-                [self.number_gclass, grid.number_of_nodes], dtype=float
+            # The active layer initially contains all grain size classes in
+            # equal fractions (1 / number of classes).
+            self.bed_active_layer[i, :] = self._get_or_add_node_field(
+                "bed__active_layer_fraction_" + str(i),
+                self._var_units["bed__active_layer_fraction_i"],
+                1.0 / self.number_gclass,
             )
-            for i in range(self.number_gclass):
-                self.bed_active_layer[i, :] = (
-                    grid.add_ones(
-                        "bed__active_layer_fraction_" + str(i),
-                        at="node",
-                        units=self._var_units["bed__active_layer_fraction_i"],
-                    )
-                    / self.number_gclass
-                )
-        except FieldError:
-            for i in range(self.number_gclass):
-                self.bed_active_layer[i, :] = grid.at_node[
-                    "bed__active_layer_fraction_" + str(i)
-                ]
+        self._normalize_active_layer_fractions()
 
         try:
             self.h = grid.add_zeros(
@@ -339,29 +329,22 @@ class TurbidityCurrent2D(Component):
             # Field was already set
             self.h = grid.at_node["flow__depth"]
 
-        try:
-            self.C_i = np.empty([self.number_gclass, grid.number_of_nodes])
-            self.Ch_i = np.empty([self.number_gclass, grid.number_of_nodes])
-            for i in range(self.number_gclass):
-                self.C_i[i, :] = grid.add_zeros(
-                    "flow__sediment_concentration_" + str(i),
-                    at="node",
-                    units=self._var_units["flow__sediment_concentration_i"],
-                )
-                self.Ch_i[i, :] = self.C_i[i, :] * self.h
-            self.C = grid.add_zeros(
-                "flow__sediment_concentration_total",
-                at="node",
-                units=self._var_units["flow__sediment_concentration_total"],
+        self.C_i = np.empty([self.number_gclass, grid.number_of_nodes])
+        self.Ch_i = np.empty([self.number_gclass, grid.number_of_nodes])
+        for i in range(self.number_gclass):
+            self.C_i[i, :] = self._get_or_add_node_field(
+                "flow__sediment_concentration_" + str(i),
+                self._var_units["flow__sediment_concentration_i"],
+                0.0,
             )
-            self.Ch = self.C * self.h
-        except FieldError:
-            # Field was already set
-            for i in range(self.number_gclass):
-                self.C_i[i, :] = grid.at_node["flow__sediment_concentration_" + str(i)]
-                self.Ch_i[i, :] = self.C_i[i, :] * self.h
-            self.C = np.sum(self.C_i, axis=0)
-            self.Ch = np.sum(self.Ch_i, axis=0)
+            self.Ch_i[i, :] = self.C_i[i, :] * self.h
+        self.C = self._get_or_add_node_field(
+            "flow__sediment_concentration_total",
+            self._var_units["flow__sediment_concentration_total"],
+            0.0,
+        )
+        self.C[:] = np.sum(self.C_i, axis=0)
+        self.Ch = np.sum(self.Ch_i, axis=0)
 
         try:
             grid.add_zeros(
@@ -670,6 +653,55 @@ class TurbidityCurrent2D(Component):
 
         self.neighbor_flag = False
 
+    def _get_or_add_node_field(self, name, units, initial_value):
+        """Return the node field `name` of the grid. If it does not exist,
+        create it filled with `initial_value`.
+        """
+        if self._grid.has_field(name, at="node"):
+            return self._grid.at_node[name]
+        return self._grid.add_field(
+            name,
+            np.full(self._grid.number_of_nodes, initial_value, dtype=float),
+            at="node",
+            units=units,
+        )
+
+    def _normalize_active_layer_fractions(self, tolerance=1.0e-6):
+        """Make the fractions of grain size classes in the active layer sum
+        to 1 at every node.
+
+        If the sum deviates from 1 by more than `tolerance` at any node (for
+        example, when the fields of only some classes were given), a warning
+        is issued and the fractions are normalized. Nodes where the sum is not
+        positive are reset to equal fractions (1 / number of classes). The
+        result is written back to the grid fields.
+        """
+        total = np.sum(self.bed_active_layer, axis=0)
+        not_positive = ~(total > 0.0)
+        deviation = np.abs(total[~not_positive] - 1.0)
+        if not not_positive.any() and (
+            deviation.size == 0 or deviation.max() <= tolerance
+        ):
+            return
+
+        message = "The sum of bed__active_layer_fraction_i is not 1"
+        if deviation.size > 0 and deviation.max() > tolerance:
+            message += " at {} nodes (maximum deviation {:.3g})".format(
+                np.count_nonzero(deviation > tolerance), deviation.max()
+            )
+        if not_positive.any():
+            message += "; it is not positive at {} nodes, which are reset to "
+            message += "equal fractions"
+            message = message.format(np.count_nonzero(not_positive))
+        warnings.warn(message + ". The fractions are normalized.", stacklevel=3)
+
+        self.bed_active_layer[:, not_positive] = 1.0 / self.number_gclass
+        self.bed_active_layer[:, ~not_positive] /= total[~not_positive]
+        for i in range(self.number_gclass):
+            self._grid.at_node["bed__active_layer_fraction_" + str(i)][:] = (
+                self.bed_active_layer[i, :]
+            )
+
     def calc_time_step(self):
         """Calculate time step"""
 
@@ -736,6 +768,10 @@ class TurbidityCurrent2D(Component):
             self.bed_thick_i[i, :] = self.grid["node"][
                 "bed__sediment_volume_per_unit_area_" + str(i)
             ]
+            self.bed_active_layer[i, :] = self.grid["node"][
+                "bed__active_layer_fraction_" + str(i)
+            ]
+        self._normalize_active_layer_fractions()
         # bed__thickness is the deposit thickness including pores, which is
         # not the sum of bed_thick_i (sediment volume excluding pores).
         self.bed_thick = self.grid["node"]["bed__thickness"]
