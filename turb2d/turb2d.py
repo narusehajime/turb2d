@@ -1,7 +1,7 @@
 from .gridutils import set_up_neighbor_arrays, update_up_down_links_and_nodes
 from .gridutils import map_values, map_links_to_nodes, map_nodes_to_links
 from .gridutils import find_boundary_links_nodes, adjust_negative_values
-from .gridutils import write_netcdf
+from .gridutils import write_netcdf, map_mean_of_links_to_node
 from .utils import (
     create_init_flow_region,
     create_topography,
@@ -494,6 +494,9 @@ class TurbidityCurrent2D(Component):
         # friction coefficients at grids
         self.Cf_link = np.ones(grid.number_of_links) * self.Cf
         self.Cf_node = np.ones(grid.number_of_nodes) * self.Cf
+        if self.model == "4eq":
+            self.ustar2_link = np.zeros(grid.number_of_links)
+            self.ustar2_node = np.zeros(grid.number_of_nodes)
 
         # composite velocity
         self.U = np.zeros(grid.number_of_links)
@@ -1080,6 +1083,8 @@ class TurbidityCurrent2D(Component):
             # 拡散によって生じた負の乱流エネルギーを除去
             np.maximum(self.Kh_temp, 0.0, out=self.Kh_temp)
             self._update_friction_coefficient(self.U_temp, self.Kh_temp)
+            if self.suspension:
+                self._update_sediment_shear(self.Kh_temp, self.h_link_temp)
 
         # Solve deposition/erosion
         if self.suspension:
@@ -1686,6 +1691,21 @@ class TurbidityCurrent2D(Component):
         self.Cf_link[self.wet_pwet_links[~U_exist]] = self.Cf
         map_values(self, Cf_link=self.Cf_link, Cf_node=self.Cf_node)
 
+    def _update_sediment_shear(self, Kh, h_link):
+        """Map alpha_TKE * K from links to sediment nodes at the same time level."""
+        links = self.wet_pwet_links
+        wet = links[h_link[links] > 0.0]
+        self.ustar2_link.fill(0.0)
+        self.ustar2_link[wet] = self.alpha_TKE * (Kh[wet] / h_link[wet])
+
+        nodes = self.wet_nodes
+        self.ustar2_node.fill(0.0)
+        map_mean_of_links_to_node(
+            self.ustar2_link, nodes, self.north_link_at_node[nodes],
+            self.south_link_at_node[nodes], self.east_link_at_node[nodes],
+            self.west_link_at_node[nodes], out=self.ustar2_node,
+        )
+
     def _artificial_viscosity(self, h, h_link, u, v, Ch, Ch_link):
         """Apply artificial viscosity to flow velocity
         on the basis of the scheme proposed by Ogata and Yabe (1999)
@@ -2133,7 +2153,10 @@ class TurbidityCurrent2D(Component):
         self.Ch_i_prev[:, nodes] = Ch_i[:, nodes]
 
         # Calculate shear velocity
-        u_star = np.sqrt(self.Cf_node[nodes] * U_node[nodes] * U_node[nodes])
+        if self.model == "4eq":
+            u_star = np.sqrt(self.ustar2_node[nodes])
+        else:
+            u_star = np.sqrt(self.Cf_node[nodes] * U_node[nodes] * U_node[nodes])
 
         # Calculate entrainment rate
         self.es[:, nodes] = get_es(
