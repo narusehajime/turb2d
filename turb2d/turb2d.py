@@ -1,7 +1,7 @@
 from .gridutils import set_up_neighbor_arrays, update_up_down_links_and_nodes
 from .gridutils import map_values, map_links_to_nodes, map_nodes_to_links
 from .gridutils import find_boundary_links_nodes, adjust_negative_values
-from .gridutils import write_netcdf, map_mean_of_links_to_node
+from .gridutils import map_mean_of_links_to_node
 from .utils import (
     create_init_flow_region,
     create_topography,
@@ -18,6 +18,9 @@ from landlab.io.native_landlab import save_grid
 
 from . import _links as links
 from landlab import Component, FieldError
+from netCDF4 import Dataset
+from pathlib import Path
+from tempfile import TemporaryDirectory
 import numpy as np
 import time
 import warnings
@@ -162,6 +165,12 @@ class TurbidityCurrent2D(Component):
         model="3eq",
         dt_local_limit=5.0,
         sor_omega=1.0,
+        hindered_settling=False,
+        hindered_n=4.0,
+        dorrell_epsilon=None,
+        van_rijn_exchange_fraction=0.10,
+        divergence_scheme="node",
+        midpoint_interpolation="velocity",
         **kwds,
     ):
         """Create a component of turbidity current
@@ -196,6 +205,12 @@ class TurbidityCurrent2D(Component):
         kappa: float, optional
             Second order artificial viscosity. This value, alpha and
             h_w affect to calculation stability.
+        divergence_scheme : {"node", "link"}, optional
+            Divergence used in the nonadvective h and hC update.
+        midpoint_interpolation : {"mean", "velocity", "scalars", "both"}, optional
+            Use bounded cubic Hermite midpoints for the selected wet-interior
+            fields. By default only velocity uses Hermite interpolation.
+            Link depth and suspended loads retain their arithmetic means.
         nu_a: float, optional
             Artificial viscosity coefficient (0.6-1.0). Default is 0.8.
         implicit_num: float, optional
@@ -214,6 +229,9 @@ class TurbidityCurrent2D(Component):
             Thickness of active layer on the bed
         suspension: boolean, optional
             turn on the function for entrainment/settling of suspension
+        limit_bedload: bool, optional
+            Limit bedload transfers by the available active-layer inventory.
+            Defaults to False.
         bedload_transport: boolean, optional
             turn on the funciton for bedload deposition/erosion
         water_entrainment: boolean, optional
@@ -222,7 +240,18 @@ class TurbidityCurrent2D(Component):
             turn on the function for ambient water detrainment
         sed_entrainment_func: string, optional
             Choose the function to be used for sediment entrainment. Default
-            is 'GP1991field', and the other option is 'GP1991exp'
+            is 'GP1991field'. Also accepts 'GP1991exp', 'deleeuw25',
+            'dorrell18', and 'van_rijn84'.
+        hindered_settling: bool, optional
+            Use total near-bed volume fraction to reduce deposition only.
+        hindered_n: float, optional
+            Positive common exponent in (1 - C_b)**n. Default 4.
+        dorrell_epsilon: float, optional
+            Entrainment coefficient. None selects 4.90 for one size and
+            13.2 for a mixture.
+        van_rijn_exchange_fraction: float, optional
+            Relative height for van Rijn equilibrium concentration, [0.01, 1).
+            Default 0.10; use 0.01 for the untransformed concentration.
         no_erosion: boolean, optional
             If True, bed cannot be eroded
         model: string, optional
@@ -250,9 +279,21 @@ class TurbidityCurrent2D(Component):
         self.Ch_w = Ch_w
         self.h_w = h_w
         self.nu = nu
+        if divergence_scheme not in ("node", "link"):
+            raise ValueError("divergence_scheme must be node or link")
+        if midpoint_interpolation not in ("mean", "velocity", "scalars", "both"):
+            raise ValueError("midpoint_interpolation must be mean, velocity, scalars or both")
+        self.divergence_scheme = divergence_scheme
+        self.midpoint_interpolation = midpoint_interpolation
         self.kappa = kappa
         self.nu_a = nu_a
         self.r0 = r0
+        self.hindered_settling = hindered_settling
+        self.hindered_n = hindered_n
+        if not np.isfinite(hindered_n) or hindered_n <= 0:
+            raise ValueError("hindered_n must be positive and finite.")
+        self.dorrell_epsilon = dorrell_epsilon
+        self.van_rijn_exchange_fraction = van_rijn_exchange_fraction
         self.lambda_p = lambda_p
         self.implicit_num = implicit_num
         self.implicit_threshold = implicit_threshold
@@ -264,6 +305,7 @@ class TurbidityCurrent2D(Component):
         self.det_factor = det_factor
         self.suspension = suspension
         self.bedload_transport = bedload_transport
+        self.limit_bedload = kwds.pop("limit_bedload", False)
         self.sed_entrainment_func = sed_entrainment_func
         if sed_entrainment_func not in ES_FUNCTIONS:
             raise ValueError(
@@ -430,32 +472,20 @@ class TurbidityCurrent2D(Component):
             self.dvdx = grid.at_link["flow_vertical_velocity__horizontal_gradient"]
             self.dvdy = grid.at_link["flow_vertical_velocity__vertical_gradient"]
 
-        try:
-            self.dhdx = grid.add_zeros("flow_depth__horizontal_gradient", at="node")
-            self.dhdy = grid.add_zeros("flow_depth__vertical_gradient", at="node")
-
-        except FieldError:
-            self.dhdx = grid.at_node["flow_depth__horizontal_gradient"]
-            self.dhdy = grid.at_node["flow_depth__vertical_gradient"]
-
-        try:
-            self.dChdx_i = np.empty([self.number_gclass, grid.number_of_nodes])
-            self.dChdy_i = np.empty([self.number_gclass, grid.number_of_nodes])
-            for i in range(self.number_gclass):
-                self.dChdx_i[i, :] = grid.add_zeros(
-                    "flow_sediment_volume__horizontal_gradient_" + str(i), at="node"
-                )
-                self.dChdy_i[i, :] = grid.add_zeros(
-                    "flow_sediment_volume__vertical_gradient_" + str(i), at="node"
-                )
-        except FieldError:
-            for i in range(self.number_gclass):
-                self.dChdx_i[i, :] = grid.at_node[
-                    "flow_sediment_volume__horizontal_gradient_" + str(i)
-                ]
-                self.dChdy_i[i, :] = grid.at_node[
-                    "flow_sediment_volume__vertical_gradient_" + str(i)
-                ]
+        # Use the same nodal depth and concentration fields that run_one_step
+        # reads on entry. Each sediment tracer is h * C_i, including at fronts.
+        self.dhdx, self.dhdy = self._initial_node_gradients(
+            self.h, "flow_depth__horizontal_gradient", "flow_depth__vertical_gradient"
+        )
+        self.dChdx_i = np.empty_like(self.Ch_i)
+        self.dChdy_i = np.empty_like(self.Ch_i)
+        for i in range(self.number_gclass):
+            concentration = grid.at_node[f"flow__sediment_concentration_{i}"]
+            self.dChdx_i[i], self.dChdy_i[i] = self._initial_node_gradients(
+                self.h * concentration,
+                f"flow_sediment_volume__horizontal_gradient_{i}",
+                f"flow_sediment_volume__vertical_gradient_{i}",
+            )
 
         try:
             self.dKhdx = grid.add_zeros("flow_TKE__horizontal_gradient", at="link")
@@ -661,6 +691,17 @@ class TurbidityCurrent2D(Component):
         # self.first_stage_count = 0
 
         self.neighbor_flag = False
+
+    def _initial_node_gradients(self, values, x_name, y_name):
+        """Preserve supplied CIP derivatives and initialize each missing axis."""
+        grid = self.grid
+        for name, axis, spacing in ((x_name, 1, grid.dx), (y_name, 0, grid.dy)):
+            if name not in grid.at_node:
+                # Landlab raster rows increase northward. Use centered
+                # differences internally and one-sided differences at the edges.
+                derivative = np.gradient(values.reshape(grid.shape), spacing, axis=axis)
+                grid.add_field(name, derivative.ravel(), at="node")
+        return grid.at_node[x_name], grid.at_node[y_name]
 
     def _get_or_add_node_field(self, name, units, initial_value):
         """Return the node field `name` of the grid. If it does not exist,
@@ -916,11 +957,140 @@ class TurbidityCurrent2D(Component):
         self.bed_thick[:] = self.eta - self.eta_init
         self.copy_values_to_grid()
 
+    def _fixed_normal_slope(self, values, slope, sides, spacing, *, tangential=False):
+        kind = "edge_link" if tangential else "link"
+        edges = [(side, getattr(self, f"fixed_grad_{kind}_at_{side}")) for side in sides]
+        if not any(edge.size for _, edge in edges):
+            return slope
+        slope = slope.copy()
+        for side, edge in edges:
+            anchor = getattr(self, f"fixed_grad_anchor_{kind}_at_{side}")
+            sign = 1 if side in ("north", "east") else -1
+            # Outflow copies its interior value. For clipped inflow, the
+            # one-sided difference preserves the sign of the Cartesian slope.
+            slope[edge] = sign * (values[edge] - values[anchor]) / spacing
+        return slope
+
+    def _cip_normal_slope(self, f, dfdx, dfdy):
+        if f is self.u:
+            dfdx = self._copy_link_tangent(f, dfdx, ("north", "south"), ("edge_link",))
+            dfdy = self._flat_inflow_slope(
+                f, dfdy, ("east", "west"), self.link_south, self.link_north
+            )
+            dfdy = self._fixed_normal_slope(
+                f, dfdy, ("north", "south"), self.grid.dy, tangential=True
+            )
+        elif f is self.v:
+            dfdy = self._copy_link_tangent(f, dfdy, ("east", "west"), ("edge_link",))
+            dfdx = self._flat_inflow_slope(
+                f, dfdx, ("north", "south"), self.link_west, self.link_east
+            )
+            dfdx = self._fixed_normal_slope(
+                f, dfdx, ("east", "west"), self.grid.dx, tangential=True
+            )
+        elif f is self.h or np.shares_memory(f, self.Ch_i):
+            # The node scalar is copied across each fixed-gradient side.
+            edge, anchor = self.fixed_grad_nodes, self.fixed_grad_anchor_nodes
+            rows, cols = self.grid.shape
+            row, col = np.divmod(edge, cols)
+            x_edge = (col == 0) | (col == cols - 1)
+            y_edge = (row == 0) | (row == rows - 1)
+            copied = f[edge] == f[anchor]
+            dfdx, dfdy = dfdx.copy(), dfdy.copy()
+            dfdx[edge[y_edge & copied]] = dfdx[anchor[y_edge & copied]]
+            dfdy[edge[x_edge & copied]] = dfdy[anchor[x_edge & copied]]
+            dfdx[edge[x_edge]] = 0.0
+            dfdy[edge[y_edge]] = 0.0
+        elif self.model == "4eq" and f is self.Kh:
+            kinds = ("link", "edge_link")
+            dfdx = self._copy_link_tangent(f, dfdx, ("north", "south"), kinds)
+            dfdy = self._copy_link_tangent(f, dfdy, ("east", "west"), kinds)
+            for tangential in (False, True):
+                dfdx = self._fixed_normal_slope(
+                    f, dfdx, ("east", "west"), self.grid.dx, tangential=tangential
+                )
+                dfdy = self._fixed_normal_slope(
+                    f, dfdy, ("north", "south"), self.grid.dy, tangential=tangential
+                )
+        # At a corner link the prescribed normal slope takes priority.
+        if f is self.u:
+            dfdx = self._fixed_normal_slope(f, dfdx, ("east", "west"), self.grid.dx)
+        elif f is self.v:
+            dfdy = self._fixed_normal_slope(f, dfdy, ("north", "south"), self.grid.dy)
+        return dfdx, dfdy
+
+    def _copy_link_tangent(self, values, slope, sides, kinds):
+        corrected = slope.copy()
+        for side in sides:
+            for kind in kinds:
+                edge = getattr(self, f"fixed_grad_{kind}_at_{side}")
+                anchor = getattr(self, f"fixed_grad_anchor_{kind}_at_{side}")
+                copied = values[edge] == values[anchor]
+                corrected[edge[copied]] = slope[anchor[copied]]
+        return corrected
+
+    def _flat_inflow_slope(self, values, slope, sides, previous, following):
+        # A run of three zeroed boundary samples is locally flat along the
+        # boundary. Leave the slopes at transitions to outflow available.
+        slope = self._copy_link_tangent(values, slope, sides, ("link",))
+        for side in sides:
+            edge = getattr(self, f"fixed_grad_link_at_{side}")
+            anchor = getattr(self, f"fixed_grad_anchor_link_at_{side}")
+            sign = 1 if side in ("north", "east") else -1
+            blocked = edge[(values[edge] == 0.0) & (sign * values[anchor] < 0.0)]
+            before, after = previous[blocked], following[blocked]
+            same_side = np.isin(before, edge) & np.isin(after, edge)
+            blocked, before, after = blocked[same_side], before[same_side], after[same_side]
+            flat = blocked[(values[before] == 0.0) & (values[after] == 0.0)]
+            if flat.size:
+                slope[flat] = 0.0
+        return slope
+
+
+    def _run_cip(self, run, f, dfdx, dfdy, u, v, core, h_up, v_up, dx, dt,
+                 *, out_f, out_dfdx, out_dfdy):
+        if f is self.u or f is self.v or (self.model == "4eq" and f is self.Kh):
+            # Fixed-gradient link values are supplied by the boundary
+            # update. They are still available in interior stencils.
+            core = core[~np.isin(core, self.fixed_grad_links)]
+
+        x, y = h_up[core], v_up[core]
+        diagonal = np.full_like(x, -1)
+        valid_x = x >= 0
+        diagonal[valid_x] = v_up[x[valid_x]]
+        valid = valid_x & (y >= 0) & (diagonal >= 0)
+        result = run(f, dfdx, dfdy, u, v, core[valid], h_up, v_up, dx, dt,
+                     out_f=out_f, out_dfdx=out_dfdx, out_dfdy=out_dfdy)
+
+        # Use first-order interpolation on the points that actually exist.
+        # Missing axial neighbors mean no interpolation in that direction.
+        # If only the diagonal is missing, taper the displacement onto the
+        # triangle formed by the three available points.
+        missing = core[~valid]
+        if missing.size:
+            x, y = x[~valid], y[~valid]
+            ax = np.where(x >= 0, np.clip(np.abs(u[missing]) * dt / dx, 0, 1), 0.0)
+            ay = np.where(y >= 0, np.clip(np.abs(v[missing]) * dt / dx, 0, 1), 0.0)
+            scale = np.maximum(ax + ay, 1.0)
+            ax, ay = ax / scale, ay / scale
+            out_f[missing] = (
+                (1.0 - ax - ay) * f[missing]
+                + ax * f[np.where(x >= 0, x, missing)]
+                + ay * f[np.where(y >= 0, y, missing)]
+            )
+            out_dfdx[missing] = 0.0
+            out_dfdy[missing] = 0.0
+        return result
+
     def _advection_phase(self):
         """Calculate advection phase of the model
         Advection of flow velocities is calculated by CIP
         """
-        self.cip2d.run(
+        def run_cip(f, dfdx, dfdy, *args, **kwargs):
+            dfdx, dfdy = self._cip_normal_slope(f, dfdx, dfdy)
+            return self._run_cip(self.cip2d.run, f, dfdx, dfdy, *args, **kwargs)
+
+        run_cip(
             self.u,
             self.dudx,
             self.dudy,
@@ -936,7 +1106,7 @@ class TurbidityCurrent2D(Component):
             out_dfdy=self.dudy_temp,
         )
 
-        self.cip2d.run(
+        run_cip(
             self.v,
             self.dvdx,
             self.dvdy,
@@ -952,7 +1122,7 @@ class TurbidityCurrent2D(Component):
             out_dfdy=self.dvdy_temp,
         )
 
-        self.cip2d.run(
+        run_cip(
             self.h,
             self.dhdx,
             self.dhdy,
@@ -969,7 +1139,7 @@ class TurbidityCurrent2D(Component):
         )
 
         for i in range(self.number_gclass):
-            self.cip2d.run(
+            run_cip(
                 self.Ch_i[i, :],
                 self.dChdx_i[i, :],
                 self.dChdy_i[i, :],
@@ -986,7 +1156,7 @@ class TurbidityCurrent2D(Component):
             )
 
         if self.model == "4eq":
-            self.cip2d.run(
+            run_cip(
                 self.Kh,
                 self.dKhdx,
                 self.dKhdy,
@@ -1245,27 +1415,42 @@ class TurbidityCurrent2D(Component):
         dt = self.dt_local
 
         wet_pwet_nodes = self.wet_pwet_nodes
-        east_link_at_node = self.east_link_at_node
-        west_link_at_node = self.west_link_at_node
-        north_link_at_node = self.north_link_at_node
-        south_link_at_node = self.south_link_at_node
-
-        # mass conservation
-        self.div[wet_pwet_nodes] = (
-            self.u_temp[east_link_at_node[wet_pwet_nodes]]
-            - self.u_temp[west_link_at_node[wet_pwet_nodes]]
-        ) / (dx) + (
-            self.v_temp[north_link_at_node[wet_pwet_nodes]]
-            - self.v_temp[south_link_at_node[wet_pwet_nodes]]
-        ) / (
-            dy
-        )
+        c = wet_pwet_nodes
+        if self.divergence_scheme == "node":
+            # The mapper writes dry, transverse and boundary entries. Use work
+            # copies so evaluating a scalar divergence does not alter momentum.
+            un, vn = self.u_node.copy(), self.v_node.copy()
+            use_slopes = self.midpoint_interpolation in ("velocity", "both")
+            map_links_to_nodes(
+                self, u=self.u_temp.copy(), v=self.v_temp.copy(),
+                dudx=self.dudx_temp.copy() if use_slopes else None,
+                dvdy=self.dvdy_temp.copy() if use_slopes else None,
+                u_node=un, v_node=vn,
+            )
+            self.div[c] = (
+                (un[self.node_east[c]] - un[self.node_west[c]]) / (2 * dx)
+                + (vn[self.node_north[c]] - vn[self.node_south[c]]) / (2 * dy)
+            )
+        else:
+            self.div[c] = (
+                (self.u_temp[self.east_link_at_node[c]] - self.u_temp[self.west_link_at_node[c]]) / dx
+                + (self.v_temp[self.north_link_at_node[c]] - self.v_temp[self.south_link_at_node[c]]) / dy
+            )
 
         # remove negative values
         self._remove_abnormal_values()
 
         self.h_temp[self.wet_pwet_nodes] /= 1 + self.div[wet_pwet_nodes] * dt
         self.Ch_i_temp[:, self.wet_pwet_nodes] /= 1 + self.div[wet_pwet_nodes] * dt
+
+        # Apply the same dilatation used in the thickness balance to hK.
+        # At a fully wet link both endpoint divergences are available.
+        # Partially wet links receive the existing front treatment in the TKE step.
+        if self.model == "4eq":
+            links = np.concatenate((self.wet_horizontal_links, self.wet_vertical_links))
+            endpoints = self.grid.nodes_at_link[links]
+            divergence = self.div[endpoints].mean(axis=1)
+            self.Kh_temp[links] /= 1.0 + dt * divergence
 
         # calculate flow expansion by water entrainment
         if self.water_entrainment is True:
@@ -1590,6 +1775,8 @@ class TurbidityCurrent2D(Component):
         map_values(
             self,
             h=self.h_temp,
+            dhdx=self.dhdx_temp,
+            dhdy=self.dhdy_temp,
             h_link=self.h_link_temp,
             u=self.u_temp,
             v=self.v_temp,
@@ -1877,6 +2064,12 @@ class TurbidityCurrent2D(Component):
             self.R * self.g * self.Ch_link * self.h_link,
         )
 
+        # Both sides of a diffusive transfer must receive the same flux.
+        # dry_nodes contains only inactive interior nodes; retain physical
+        # boundary conditions and transport across the advancing wet front.
+        dry_links = self.grid.links_at_node[self.dry_nodes].ravel()
+        self.jameson.eps_link[dry_links[dry_links >= 0]] = 0.0
+
         # apply Jameson's filter
         for i in range(self.number_gclass):
             self.jameson.run(
@@ -1901,7 +2094,17 @@ class TurbidityCurrent2D(Component):
         #         self.Kh, self.wet_pwet_horizontal_links, at="hlink", out=self.Kh_temp
         #     )
 
-        # update gradient terms
+        # CIP gradient increments read the filtered field on both sides
+        # of an interior node. Copy the new ghost values before that read.
+        self.update_boundary_conditions(h=self.h_temp, Ch_i=self.Ch_i_temp)
+        # A corner can anchor to another boundary node. That anchor
+        # was just refreshed by the simultaneous boundary copy.
+        edge = self.fixed_grad_nodes
+        corners = np.isin(edge, self.grid.corner_nodes)
+        ghost = edge[corners]
+        anchor = self.fixed_grad_anchor_nodes[corners]
+        self.h_temp[ghost] = self.h_temp[anchor]
+        self.Ch_i_temp[:, ghost] = self.Ch_i_temp[:, anchor]
         self.update_gradients()
 
         # Reset our field values with the newest flow depth and
@@ -2159,6 +2362,7 @@ class TurbidityCurrent2D(Component):
             u_star = np.sqrt(self.Cf_node[nodes] * U_node[nodes] * U_node[nodes])
 
         # Calculate entrainment rate
+        wet_depth = h[nodes]
         self.es[:, nodes] = get_es(
             self.R,
             self.g,
@@ -2166,16 +2370,33 @@ class TurbidityCurrent2D(Component):
             self.nu,
             u_star,
             function=self.sed_entrainment_func,
+            depth=wet_depth,
+            speed=U_node[nodes] if self.sed_entrainment_func == "deleeuw25" else None,
+            dorrell_epsilon=self.dorrell_epsilon,
+            van_rijn_exchange_fraction=self.van_rijn_exchange_fraction,
         )
 
-        # Calculate the change of volume of suspended sediment
-        # Settling is solved explicitly, and entrainment is
-        # solved semi-implicitly
+        # Freeze the near-bed concentration at entry to this local exchange
+        # step: out_Ch_i can alias Ch_i. Only the implicit deposition uses F.
+        settling_coefficient = ws * r0 / (wet_depth + 1.0e-7)
+        if self.hindered_settling:
+            near_bed = r0 * np.sum(self.Ch_i_prev[:, nodes], axis=0) / wet_depth
+            invalid = ~np.isfinite(near_bed) | (near_bed < 0) | (near_bed > 1)
+            if np.any(invalid):
+                j = np.flatnonzero(invalid)[0]
+                raise ValueError(
+                    f"Near-bed volume fraction {near_bed[j]:.8g} outside [0, 1] "
+                    f"at node {nodes[j]} during settling "
+                    f"(h={wet_depth[j]:.8g} m, u_star={u_star[j]:.8g} m/s, "
+                    f"local dt={dt:.8g} s, entrainment={self.sed_entrainment_func})."
+                )
+            settling_coefficient *= (1.0 - near_bed)**self.hindered_n
+
         out_Ch_i[:, nodes] = (
-            Ch_i[:, nodes]
+            self.Ch_i_prev[:, nodes]
             + ws * self.bed_active_layer[:, nodes] * self.es[:, nodes] * dt
         )
-        out_Ch_i[:, nodes] /= 1 + ws * r0 / (h[nodes] + 1.0e-7) * dt
+        out_Ch_i[:, nodes] /= 1 + settling_coefficient * dt
 
         # Obtain sedimentation rate
         self.bed_change_i[:, nodes] = self.Ch_i_prev[:, nodes] - out_Ch_i[:, nodes]
@@ -2217,25 +2438,7 @@ class TurbidityCurrent2D(Component):
         # Apply diffusion to avoid slope steeper than angle of repose
         self._bed_diffusion_at_high_slope()
 
-        # Time development of active layer
-        self.bed_active_layer[:, bed_nodes] += (
-            1.0
-            / self.la
-            * (
-                self.bed_change_i[:, bed_nodes]
-                - np.sum(self.bed_change_i[:, bed_nodes], axis=0)
-            )
-        )
-        # remove negative values
-        self.bed_active_layer[:, bed_nodes] = np.where(
-            self.bed_active_layer[:, bed_nodes] < 0.0,
-            1.0e-7,
-            self.bed_active_layer[:, bed_nodes],
-        )
-        # Adjust abnormal values in the active layer
-        self.bed_active_layer[:, bed_nodes] /= np.sum(
-            self.bed_active_layer[:, bed_nodes], axis=0
-        )
+        self._update_active_layer(bed_nodes)
 
         # Calculate deposition
         out_bed_thick_i[:, bed_nodes] = (
@@ -2248,6 +2451,27 @@ class TurbidityCurrent2D(Component):
         ) / (1 - self.lambda_p)
 
         return out_Ch_i, out_eta, out_bed_thick_i
+
+    def _update_active_layer(self, nodes):
+        """Update a well-mixed surface layer of constant bulk thickness."""
+        solid_thickness = (1.0 - self.lambda_p) * self.la
+        if not np.isfinite(solid_thickness) or solid_thickness <= 0:
+            raise ValueError("Active-layer solid thickness must be finite and positive.")
+        fractions = self.bed_active_layer[:, nodes]
+        change = self.bed_change_i[:, nodes]
+        total_change = np.sum(change, axis=0)
+        updated = fractions + (change - fractions * total_change) / solid_thickness
+        invalid = (~np.isfinite(updated)) | (updated < -1.0e-12)
+        if np.any(invalid):
+            grain, column = np.argwhere(invalid)[0]
+            raise ValueError(
+                f"Invalid active-layer fraction {updated[grain, column]:.6g} "
+                f"for grain {grain} at node {nodes[column]}. "
+                "Check exchange per step relative to the active-layer inventory."
+            )
+        # Remove floating-point roundoff only; preserve exactly absent grains.
+        np.maximum(updated, 0.0, out=updated)
+        self.bed_active_layer[:, nodes] = updated / updated.sum(axis=0)
 
     def _bed_diffusion_at_high_slope(self):
         """diffusion sediment transport in the region where slope is close to angle
@@ -2304,6 +2528,96 @@ class TurbidityCurrent2D(Component):
         self.bed_change_i[:, south_node] += (
             vert_change * self.bed_active_layer[:, south_node]
         )
+
+        if self.bedload_transport and self.limit_bedload:
+            self._limit_bedload()
+
+    def _limit_bedload(self):
+        """Limit bedload transfers by the active-layer grain inventory."""
+        nodes = self.wet_pwet_nodes
+        if not len(nodes):
+            return
+
+        east, west = self.node_east[nodes], self.node_west[nodes]
+        north, south = self.node_north[nodes], self.node_south[nodes]
+        qx, qy = self.bedload_x, self.bedload_y
+        factor = self.dt_local / self.grid.dx / 2.0
+
+        # Recover suspension exchange and slope diffusion before replacing
+        # the stock bedload divergence.
+        stock_loss = factor * (qx[:, east] - qx[:, west] + qy[:, north] - qy[:, south])
+        exchange = self.bed_change_i[:, nodes] + stock_loss
+        fraction = self.bed_active_layer[:, nodes]
+        solid_thickness = (1.0 - self.lambda_p) * self.la
+        inventory = solid_thickness * fraction + exchange
+        mixed_inventory = inventory - fraction * exchange.sum(axis=0)
+        # Outflow of a grain depletes it by (1 - fraction) times the
+        # transfer after replacement from the mixed layer is included.
+        mixed_limit = np.full_like(inventory, np.inf)
+        np.divide(mixed_inventory, 1.0 - fraction, out=mixed_limit, where=fraction < 1.0)
+        available = np.minimum(inventory, mixed_limit)
+        np.maximum(available, 0.0, out=available)
+
+        # These signed transfers are outward-positive. The two cells of an
+        # interior face evaluate equal and opposite transfers.
+        faces = (
+            (east, factor * (qx[:, nodes] + qx[:, east])),
+            (west, -factor * (qx[:, nodes] + qx[:, west])),
+            (north, factor * (qy[:, nodes] + qy[:, north])),
+            (south, -factor * (qy[:, nodes] + qy[:, south])),
+        )
+        outgoing = sum(np.maximum(transfer, 0.0) for _, transfer in faces)
+        limited = outgoing > available
+        stock_change = self.bed_change_i[:, nodes]
+        stock_mixed = (
+            solid_thickness * fraction + stock_change
+            - fraction * stock_change.sum(axis=0)
+        )
+        if not np.any(limited) and np.all(stock_mixed >= 0.0):
+            return
+
+        scale = np.ones_like(qx)
+        donor_scale = np.ones_like(outgoing)
+        np.divide(available, outgoing, out=donor_scale, where=limited)
+        scale[:, nodes] = donor_scale
+        for neighbor, transfer in faces:
+            transfer *= np.where(transfer >= 0.0, donor_scale, scale[:, neighbor])
+
+        # Inflow of other grains dilutes each grain already in the layer.
+        # Bound that dilution using the stock left after donor-limited
+        # outflow. Any further reduction of outflow only restores stock.
+        outgoing = sum(np.maximum(transfer, 0.0) for _, transfer in faces)
+        incoming = sum(np.maximum(-transfer, 0.0) for _, transfer in faces)
+        dilution = fraction * (incoming.sum(axis=0) - incoming)
+        remaining = np.maximum(mixed_inventory - (1.0 - fraction) * outgoing, 0.0)
+        allowed = np.ones_like(remaining)
+        np.divide(remaining, dilution, out=allowed, where=dilution > remaining)
+        receiving_scale = allowed.min(axis=0)
+        receiver_limited = receiving_scale < 1.0
+        scale_at_node = np.ones(self.grid.number_of_nodes)
+        scale_at_node[nodes] = receiving_scale
+
+        net = np.zeros_like(exchange)
+        boundary = np.zeros(self.Ds.size)
+        in_domain = np.zeros(self.grid.number_of_nodes, dtype=bool)
+        in_domain[nodes] = True
+        for neighbor, transfer in faces:
+            transfer *= np.where(transfer >= 0.0, scale_at_node[neighbor], receiving_scale)
+            net -= transfer
+            boundary -= transfer[:, ~in_domain[neighbor]].sum(axis=1)
+        error = np.max(np.abs(net.sum(axis=1) - boundary))
+        self.bedload_budget_max_error_m = max(
+            getattr(self, "bedload_budget_max_error_m", 0.0), float(error)
+        )
+        self.bedload_limited_steps = getattr(self, "bedload_limited_steps", 0) + 1
+        self.bedload_limited_node_grains = (
+            getattr(self, "bedload_limited_node_grains", 0) + np.count_nonzero(limited)
+        )
+        self.bedload_receiver_limited_nodes = (
+            getattr(self, "bedload_receiver_limited_nodes", 0)
+            + np.count_nonzero(receiver_limited)
+        )
+        self.bed_change_i[:, nodes] = exchange + net
 
     def copy_values_to_temp(self):
         self.h_temp[:] = self.h[:]
@@ -2468,20 +2782,17 @@ class TurbidityCurrent2D(Component):
 
         save_grid(self.grid, filename, clobber=clobber)
 
-    def save_nc(self, filename, time=None, format="NETCDF3_64BIT"):
-        """save a grid in netCDF format
+    def save_nc(self, filename, time=None, format="NETCDF3_64BIT", *, append=False):
+        """Write node fields on a rectilinear grid with model time in seconds.
 
-        This function saves grid as a netCDF file that can be loaded by
-        paraview or VizIt.
-
-        Parameters
-        ------------------------------
-        filename : string
-            A file name to store a grid.
-
-        clobber : boolean
-            Overwrite an existing file
+        By default write one snapshot, replacing the named file. For a single
+        time series use append=True on each call, with increasing times and
+        the same grid and fields. The file is created on its first use.
+        time overrides the model's elapsed seconds when explicitly supplied.
         """
+        seconds = float(np.asarray(self.elapsed_time if time is None else time).item())
+        if not np.isfinite(seconds):
+            raise ValueError("Snapshot time must be finite, in seconds.")
         variable_names = [
             "topographic__elevation",
             "flow__depth",
@@ -2516,16 +2827,60 @@ class TurbidityCurrent2D(Component):
             ]
         )
 
-        write_netcdf(
-            filename,
-            self.grid,
-            names=variable_names,
-            at="node",
-            raster=True,
-            time=time,
-            format=format,
-        )
-        # write_raster_netcdf(filename, self.grid, time=time, names=variable_names, at="node", format=format)
+        path = Path(filename)
+        grid = self.grid
+        x = grid.x_of_node.reshape(grid.shape)[0, :]
+        y = grid.y_of_node.reshape(grid.shape)[:, 0]
+        dims = ("time", "nj", "ni")
+        # The epoch gives CF readers a time unit; the numeric values are
+        # elapsed simulation seconds. It does not date the simulated event.
+        units = "seconds since 1970-01-01 00:00:00"
+
+        if append and path.exists():
+            with Dataset(path, "r+") as ds:
+                if ("time" not in ds.dimensions or not ds.dimensions["time"].isunlimited()
+                        or "time" not in ds.variables or ds["time"].dimensions != ("time",)
+                        or getattr(ds["time"], "units", None) != units):
+                    raise ValueError("Cannot append: expected a timed save_nc file.")
+                if (set(ds.variables) != {"time", "ni", "nj", *variable_names}
+                        or any(ds[name].dimensions != dims for name in variable_names)
+                        or not np.array_equal(ds["ni"][:], x)
+                        or not np.array_equal(ds["nj"][:], y)):
+                    raise ValueError("Cannot append: grid or saved fields differ.")
+                times = ds["time"]
+                index = len(times)
+                # A write interrupted before committing its time can be retried.
+                if index and np.ma.is_masked(times[index - 1]):
+                    index -= 1
+                if index and seconds <= times[index - 1]:
+                    raise ValueError("Snapshot time must increase when appending.")
+                for name in variable_names:
+                    ds[name][index] = grid.at_node[name].reshape(grid.shape)
+                times[index] = seconds
+            return
+
+        # Replace an existing snapshot only after the new file closes cleanly.
+        with TemporaryDirectory(dir=path.parent, prefix=".turb2d-") as tmp:
+            temporary = Path(tmp) / "snapshot.nc"
+            with Dataset(temporary, "w", format=format) as ds:
+                ds.createDimension("time", None)
+                ds.createDimension("nj", len(y))
+                ds.createDimension("ni", len(x))
+                times = ds.createVariable("time", "f8", ("time",))
+                times.setncatts(dict(standard_name="time", long_name="elapsed simulation time",
+                                     units=units, calendar="standard", axis="T"))
+                for name, values, axis in (("ni", x, "X"), ("nj", y, "Y")):
+                    coord = ds.createVariable(name, "f8", (name,))
+                    coord.setncatts(dict(axis=axis, units="m"))
+                    coord[:] = values
+                for name in variable_names:
+                    values = grid.at_node[name]
+                    field = ds.createVariable(name, values.dtype, dims)
+                    field[0] = values.reshape(grid.shape)
+                times[0] = seconds
+            if path.exists():
+                temporary.chmod(path.stat().st_mode & 0o777)
+            temporary.replace(path)
 
     def update_boundary_conditions(
         self,
@@ -2636,6 +2991,12 @@ def run(
     number_of_steps=50,
     model="3eq",
     progress=True,
+    *,
+    sed_entrainment_func="GP1991field",
+    hindered_settling=False,
+    hindered_n=4.0,
+    dorrell_epsilon=None,
+    van_rijn_exchange_fraction=0.10,
 ):
     """
     Run the model of 2DH turbidity current
@@ -2747,16 +3108,21 @@ def run(
         water_entrainment=True,
         suspension=True,
         model=model,
+        sed_entrainment_func=sed_entrainment_func,
+        hindered_settling=hindered_settling,
+        hindered_n=hindered_n,
+        dorrell_epsilon=dorrell_epsilon,
+        van_rijn_exchange_fraction=van_rijn_exchange_fraction,
     )
 
     # start calculation
     t = time.time()
-    tc.save_nc("tc{:04d}.nc".format(0), time=0.0)
+    tc.save_nc("tc{:04d}.nc".format(0))
     Ch_init = np.sum(tc.C * tc.h)
 
     for i in tqdm(range(1, number_of_steps + 1), disable=(progress is False)):
         tc.run_one_step(dt=dt)
-        tc.save_nc("tc{:04d}.nc".format(i), time=i * dt)
+        tc.save_nc("tc{:04d}.nc".format(i))
         if np.sum(tc.C * tc.h) / Ch_init < 0.01:
             break
     tc.save_grid("tc{:04d}.grid".format(i))

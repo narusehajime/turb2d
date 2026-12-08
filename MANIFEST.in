@@ -1,1 +1,7 @@
-include LICENSE
+include LICENSE run_turb2d_script.py run_multiflow_script.py
+recursive-include tests *.py
+recursive-include turb2d *.pyx
+
+include RELEASE_NOTES.rst
+recursive-include examples *.py *.tif *.vrt
+include Model_documentation/OPTIONS.md
