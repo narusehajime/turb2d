@@ -158,6 +158,13 @@ def map_values(
     )
 
 
+def _hermite_midpoint(f, gradient, left, right, spacing):
+    """Evaluate a two-endpoint cubic at its midpoint, bounded by the endpoints."""
+    lo, hi = f[left], f[right]
+    midpoint = 0.5 * (lo + hi) + spacing / 8.0 * (gradient[left] - gradient[right])
+    return np.clip(midpoint, np.minimum(lo, hi), np.maximum(lo, hi))
+
+
 def map_links_to_nodes(
     tc,
     u=None,
@@ -238,21 +245,6 @@ def map_links_to_nodes(
     if (U is not None) and (u is not None) and (v is not None):
         U[wet_pwet_links] = np.sqrt(u[wet_pwet_links] ** 2 + v[wet_pwet_links] ** 2)
 
-    # map link values (u, v) to nodes
-    # cubic_interp_1d(u,
-    #                 dudx,
-    #                 wet_pwet_nodes,
-    #                 east_link_at_node,
-    #                 west_link_at_node,
-    #                 dx,
-    #                 out=u_node)
-    # cubic_interp_1d(v,
-    #                 dvdy,
-    #                 wet_pwet_nodes,
-    #                 north_link_at_node,
-    #                 south_link_at_node,
-    #                 dx,
-    #                 out=v_node)
     if (u is not None) and (u_node is not None):
         map_mean_of_links_to_node(
             u,
@@ -273,6 +265,21 @@ def map_links_to_nodes(
             west_link_at_node,
             out=v_node,
         )
+    if tc.midpoint_interpolation in ("velocity", "both"):
+        # Native u lives on horizontal links and v on vertical links. Keep
+        # the original mapping where the three-node stencil crosses a front.
+        wet = np.zeros(tc.grid.number_of_nodes, dtype=bool)
+        wet[tc.wet_nodes] = True
+        for values, derivative, out, minus, plus, left, right, spacing in (
+            (u, dudx, u_node, tc.node_west, tc.node_east,
+             tc.west_link_at_node, tc.east_link_at_node, tc.grid.dx),
+            (v, dvdy, v_node, tc.node_south, tc.node_north,
+             tc.south_link_at_node, tc.north_link_at_node, tc.grid.dy),
+        ):
+            if values is not None and derivative is not None and out is not None:
+                nodes = tc.wet_nodes
+                nodes = nodes[wet[minus[nodes]] & wet[plus[nodes]]]
+                out[nodes] = _hermite_midpoint(values, derivative, left[nodes], right[nodes], spacing)
     if (U is not None) and (U_node is not None):
         map_mean_of_links_to_node(
             U,
@@ -432,35 +439,31 @@ def map_nodes_to_links(
     if Ch is not None:
         Ch[tc.dry_nodes] = 0
 
-    # map node values (h, C, eta) to links
-    # rcubic_interp_1d(h,
-    #                  dhdx,
-    #                  tc.wet_pwet_horizontal_links,
-    #                  east_node_at_horizontal_link,
-    #                  west_node_at_horizontal_link,
-    #                  dx,
-    #                  out=h_link)
-    # rcubic_interp_1d(h,
-    #                  dhdy,
-    #                  tc.wet_pwet_vertical_links,
-    #                  north_node_at_vertical_link,
-    #                  south_node_at_vertical_link,
-    #                  dx,
-    #                  out=h_link)
-    # rcubic_interp_1d(Ch,
-    #                  dChdx,
-    #                  tc.wet_pwet_horizontal_links,
-    #                  east_node_at_horizontal_link,
-    #                  west_node_at_horizontal_link,
-    #                  dx,
-    #                  out=Ch_link)
-    # rcubic_interp_1d(Ch,
-    #                  dChdy,
-    #                  tc.wet_pwet_vertical_links,
-    #                  north_node_at_vertical_link,
-    #                  south_node_at_vertical_link,
-    #                  dx,
-    #                  out=Ch_link)
+    if tc.midpoint_interpolation in ("scalars", "both"):
+        for wet_links, gh, gq, spacing in (
+            (tc.wet_horizontal_links, dhdx, dChdx_i, tc.grid.dx),
+            (tc.wet_vertical_links, dhdy, dChdy_i, tc.grid.dy),
+        ):
+            ends = tc.grid.nodes_at_link[wet_links]
+            interior = (tc.grid.status_at_node[ends] == tc.grid.BC_NODE_IS_CORE).all(axis=1)
+            ids = wet_links[interior]
+            left, right = ends[interior].T
+            if h is not None and h_link is not None and gh is not None:
+                h_link[ids] = _hermite_midpoint(h, gh, left, right, spacing)
+            if Ch_i is not None and Ch_link_i is not None and gq is not None:
+                for q, slope, out in zip(Ch_i, gq, Ch_link_i):
+                    value = _hermite_midpoint(q, slope, left, right, spacing)
+                    if h is not None and h_link is not None:
+                        # Bound the implied concentration as well as h and hC.
+                        # Only fully wet endpoints enter this reconstruction.
+                        positive = (h[left] > 0) & (h[right] > 0)
+                        l, r = left[positive], right[positive]
+                        cl, cr = q[l] / h[l], q[r] / h[r]
+                        value[positive] = np.clip(
+                            value[positive], h_link[ids[positive]] * np.minimum(cl, cr),
+                            h_link[ids[positive]] * np.maximum(cl, cr),
+                        )
+                    out[ids] = value
 
     # update boundary conditions
     if (
