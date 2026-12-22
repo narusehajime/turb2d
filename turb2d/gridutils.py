@@ -5,7 +5,7 @@ import numpy as np
 import xarray as xr
 import pathlib
 from . import _links as links
-from .cip import cubic_interp_1d, rcubic_interp_1d, forester_filter, update_gradient
+from .cip import cubic_interp_1d, rcubic_interp_1d, update_gradient
 
 
 def set_up_neighbor_arrays(tc):
@@ -88,6 +88,13 @@ def update_up_down_links_and_nodes(tc):
     find_vertical_up_down_nodes(
         tc, tc.v_node, out_up=tc.vertical_up_nodes, out_down=tc.vertical_down_nodes
     )
+
+    # Mark missing upstream samples only for nodal advection. _run_cip
+    # falls back to the available axes when a face blocks the stencil.
+    for up, ends in zip((tc.horizontal_up_nodes, tc.vertical_up_nodes), tc.blocked_faces):
+        left, right = ends.T
+        up[left[up[left] == right]] = -1
+        up[right[up[right] == left]] = -1
 
     find_horizontal_up_down_links(
         tc, tc.u, out_up=tc.horizontal_up_links, out_down=tc.horizontal_down_links
@@ -384,13 +391,10 @@ def map_nodes_to_links(
         adjust_negative_values(
             h,
             tc.wet_pwet_nodes,
-            tc.node_east,
-            tc.node_west,
-            tc.node_north,
-            tc.node_south,
+            *tc.repair_neighbors,
             out_f=h,
         )
-        h[tc.dry_nodes] = tc.h_init
+        h[tc.reset_nodes] = tc.h_init
         map_mean_of_link_nodes_to_link(
             h,
             tc.wet_pwet_horizontal_links,
@@ -408,13 +412,10 @@ def map_nodes_to_links(
             adjust_negative_values(
                 Ch_i[i, :],
                 tc.wet_pwet_nodes,
-                tc.node_east,
-                tc.node_west,
-                tc.node_north,
-                tc.node_south,
+                *tc.repair_neighbors,
                 out_f=Ch_i[i, :],
             )
-            Ch_i[:, tc.dry_nodes] = tc.h_init * tc.C_init
+            Ch_i[:, tc.reset_nodes] = tc.h_init * tc.C_init
             map_mean_of_link_nodes_to_link(
                 Ch_i[i, :],
                 tc.wet_pwet_horizontal_links,
@@ -427,17 +428,17 @@ def map_nodes_to_links(
             )
 
     if dhdx is not None:
-        dhdx[tc.dry_nodes] = 0
+        dhdx[tc.reset_nodes] = 0
     if dhdy is not None:
-        dhdy[tc.dry_nodes] = 0
+        dhdy[tc.reset_nodes] = 0
     if Ch_i is not None:
-        Ch_i[:, tc.dry_nodes] = 0
+        Ch_i[:, tc.reset_nodes] = 0
     if dChdx_i is not None:
-        dChdx_i[:, tc.dry_nodes] = 0
+        dChdx_i[:, tc.reset_nodes] = 0
     if dChdy_i is not None:
-        dChdy_i[:, tc.dry_nodes] = 0
+        dChdy_i[:, tc.reset_nodes] = 0
     if Ch is not None:
-        Ch[tc.dry_nodes] = 0
+        Ch[tc.reset_nodes] = 0
 
     if tc.midpoint_interpolation in ("scalars", "both"):
         for wet_links, gh, gq, spacing in (
@@ -842,45 +843,47 @@ def adjust_negative_values(
     if out_f is None:
         out_f = f.copy()
 
-    f_temp = f.copy()
-
-    # counter = 0
-    # to_fix = core[((out_h[core] < 0) | (out_Ch[core] < 0))]
-
-    # while len(to_fix) > 0 and counter < loop:
-    #     forester_filter(h_temp,
-    #                     to_fix,
-    #                     east_id,
-    #                     west_id,
-    #                     north_id,
-    #                     south_id,
-    #                     out_f=out_h)
-    #     forester_filter(Ch_temp,
-    #                     to_fix,
-    #                     east_id,
-    #                     west_id,
-    #                     north_id,
-    #                     south_id,
-    #                     out_f=out_Ch)
-    #     counter += 1
-    #     to_fix = core[((out_h[core] < 0) | (out_Ch[core] < 0))]
-    #     h_temp[:] = out_h[:]
-    #     Ch_temp[:] = out_Ch[:]
-
-    counter = 0
-    to_fix = core[out_f[core] < 0]
-    while len(to_fix) > 0 and counter < loop:
-        forester_filter(
-            f_temp, to_fix, east_id, west_id, north_id, south_id, out_f=out_f
-        )
-        to_fix = core[out_f[core] < 0]
-        f_temp[:] = out_f[:]
-        counter += 1
-
-    if counter == loop:
-        out_f[out_f < 0] = 0
-        # print("Forester filter failed to fix negative values")
-
+    # A tiny signed interpolation residual must not trigger a redistribution
+    # proportional to an entire neighbouring column. Scale the tolerance per
+    # field, so proportional h and h*C_i get identical relative treatment.
+    out_f[:] = f
+    to_fix = core[out_f[core] < 0.]
+    if not to_fix.size:
+        return out_f
+    tol = 64. * np.finfo(out_f.dtype).eps * np.max(np.abs(out_f[core]))
+    # Correct only the deficit. In each round, each depleted node draws
+    # from its positive active face neighbours in proportion to availability.
+    # Simultaneous requests sharing a donor are capped by its inventory.
+    # The stencil maps an impermeable face to self (never a positive donor).
+    out_f[to_fix[out_f[to_fix] >= -tol]] = 0.
+    to_fix = to_fix[out_f[to_fix] < 0.]
+    if not to_fix.size:
+        return out_f
+    active = np.zeros(len(out_f), dtype=bool)
+    active[core] = True
+    for _ in range(loop):
+        adj = np.column_stack([nb[to_fix] for nb in (east_id, west_id, north_id, south_id)])
+        allowed = (adj >= 0) & active[adj] & (out_f[adj] > 0.)
+        reserve = np.where(allowed, out_f[adj], 0.)
+        total = reserve.sum(axis=1)
+        if not np.any(total > 0.):
+            break
+        factor = np.divide(-out_f[to_fix], total, out=np.zeros_like(total), where=total>0.)
+        requests = reserve * factor[:, None]
+        donor = adj[allowed]
+        demand = np.bincount(donor, weights=requests[allowed], minlength=len(out_f))
+        ids = np.flatnonzero(demand > 0.)
+        fraction = np.ones_like(out_f)
+        fraction[ids] = np.minimum(1., out_f[ids] / demand[ids])
+        requests[allowed] *= fraction[donor]
+        out_f[ids] -= np.minimum(out_f[ids], demand[ids])
+        out_f[to_fix] = np.minimum(0., out_f[to_fix] + requests.sum(axis=1))
+        to_fix = to_fix[out_f[to_fix] < -tol]
+        if not to_fix.size:
+            break
+    # Isolated deficits with insufficient local inventory cannot be repaired
+    # conservatively here. Keep the positivity floor local to the active set.
+    out_f[core[out_f[core] < 0.]] = 0.
     return out_f
 
 

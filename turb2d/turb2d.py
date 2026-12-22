@@ -1687,55 +1687,24 @@ class TurbidityCurrent2D(Component):
         self.update_boundary_conditions(p=self.p)
         self.p_temp[:] = self.p[:]
 
-        # set coefficients to SOR solver
-        self.sor.a[wet_nodes] = (
-            -Rg
-            * (
-                1 / (2.0 * h_link[east_link_at_node[wet_nodes]])
-                + 1 / (2.0 * h_link[west_link_at_node[wet_nodes]])
-            )
-            / dx2
-            - Rg
-            * (
-                1 / (2.0 * h_link[north_link_at_node[wet_nodes]])
-                + 1 / (2.0 * h_link[south_link_at_node[wet_nodes]])
-            )
-            / dy2
-            - 1 / (2 * self.p[wet_nodes] * dt2)
-        )
-        self.sor.b[wet_nodes] = Rg / (dx2 * 2.0 * h_link[east_link_at_node[wet_nodes]])
-        self.sor.c[wet_nodes] = Rg / (dx2 * 2.0 * h_link[west_link_at_node[wet_nodes]])
-        self.sor.d[wet_nodes] = Rg / (dx2 * 2.0 * h_link[north_link_at_node[wet_nodes]])
-        self.sor.e[wet_nodes] = Rg / (dx2 * 2.0 * h_link[south_link_at_node[wet_nodes]])
+        # Suppress both pressure and topographic terms on closed faces.
+        # S is already dz/dx or dz/dy: take only one more spatial derivative.
+        # At constant C, d(h*q)/(2*h_mid) = C*dh with arithmetic link means.
+        E, W = east_link_at_node[wet_nodes], west_link_at_node[wet_nodes]
+        N, S = north_link_at_node[wet_nodes], south_link_at_node[wet_nodes]
+        k = np.zeros_like(h_link)
+        bed = np.zeros_like(h_link)
+        ids = self.wet_pwet_links
+        k[ids] = Rg / (2. * h_link[ids])
+        bed[ids] = Rg * (Ch_link[ids] / h_link[ids]) * self.S[ids]
+        b, c, d, e = k[E] / dx2, k[W] / dx2, k[N] / dy2, k[S] / dy2
+        self.sor.b[wet_nodes], self.sor.c[wet_nodes] = b, c
+        self.sor.d[wet_nodes], self.sor.e[wet_nodes] = d, e
+        self.sor.a[wet_nodes] = -(b + c + d + e) - 1. / (2. * self.p[wet_nodes] * dt2)
         self.sor.g[wet_nodes] = (
-            -1 / (2 * dt2)
-            + (
-                (u[east_link_at_node[wet_nodes]] - u[west_link_at_node[wet_nodes]]) / dx
-                + (v[north_link_at_node[wet_nodes]] - v[south_link_at_node[wet_nodes]])
-                / dy
-            )
-            / dt
-            - Rg
-            * (
-                (
-                    Ch_link[east_link_at_node[wet_nodes]]
-                    / h_link[east_link_at_node[wet_nodes]]
-                    * self.S[east_link_at_node[wet_nodes]]
-                    - Ch_link[west_link_at_node[wet_nodes]]
-                    / h_link[west_link_at_node[wet_nodes]]
-                    * self.S[west_link_at_node[wet_nodes]]
-                )
-                / dx2
-                + (
-                    Ch_link[north_link_at_node[wet_nodes]]
-                    / h_link[north_link_at_node[wet_nodes]]
-                    * self.S[north_link_at_node[wet_nodes]]
-                    - Ch_link[south_link_at_node[wet_nodes]]
-                    / h_link[south_link_at_node[wet_nodes]]
-                    * self.S[south_link_at_node[wet_nodes]]
-                )
-                / dy2
-            )
+            -1. / (2. * dt2)
+            + ((u[E] - u[W]) / dx + (v[N] - v[S]) / dy) / dt
+            - (bed[E] - bed[W]) / dx - (bed[N] - bed[S]) / dy
         )
 
         # calculate pressure using SOR method
@@ -1984,20 +1953,14 @@ class TurbidityCurrent2D(Component):
         adjust_negative_values(
             self.h_temp,
             self.wet_pwet_nodes,
-            self.node_east,
-            self.node_west,
-            self.node_north,
-            self.node_south,
+            *self.repair_neighbors,
             out_f=self.h_temp,
         )
         for i in range(self.number_gclass):
             adjust_negative_values(
                 self.Ch_i_temp[i, :],
                 self.wet_pwet_nodes,
-                self.node_east,
-                self.node_west,
-                self.node_north,
-                self.node_south,
+                *self.repair_neighbors,
                 out_f=self.Ch_i_temp[i, :],
             )
 
@@ -2069,6 +2032,17 @@ class TurbidityCurrent2D(Component):
         # boundary conditions and transport across the advancing wet front.
         dry_links = self.grid.links_at_node[self.dry_nodes].ravel()
         self.jameson.eps_link[dry_links[dry_links >= 0]] = 0.0
+        self.jameson.eps_link[self.blocked_links] = 0.
+        # Limit diffusive transfers by the imbalance of the pressure and bed
+        # terms on wet/wet faces. Keep flat-bed filtering and apply the same
+        # coefficient to h and every suspended class on both sides of a face.
+        for ids in (self.wet_horizontal_links, self.wet_vertical_links):
+            lo, hi = self.grid.nodes_at_link[ids].T
+            dp = self.h[hi]*self.Ch[hi] - self.h[lo]*self.Ch[lo]
+            dzq = (self.Ch[lo]+self.Ch[hi]) * (self.eta[hi]-self.eta[lo])
+            scale = np.abs(dp) + np.abs(dzq)
+            weight = np.divide(np.abs(dp+dzq), scale, out=np.ones_like(dp), where=scale>0.)
+            self.jameson.eps_link[ids] *= weight
 
         # apply Jameson's filter
         for i in range(self.number_gclass):
@@ -2763,7 +2737,7 @@ class TurbidityCurrent2D(Component):
 
         karman = self.karman
 
-        out[:] = 1 / 6.0 * karman * np.sqrt(u * u + v * v) * h_link * self.Cf_link
+        out[:] = 1 / 6.0 * karman * np.sqrt(u * u + v * v) * h_link * np.sqrt(self.Cf_link)
 
     def save_grid(self, filename, clobber=True):
         """save a grid file

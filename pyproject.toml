@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "turb2d"
-version = "1.0"
+version = "1.0.1"
 description = "Two-dimensional shallow-water model of turbidity currents"
 readme = "README.rst"
 requires-python = "==3.11.*"

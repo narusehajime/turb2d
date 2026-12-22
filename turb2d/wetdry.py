@@ -6,6 +6,40 @@
 import numpy as np
 
 
+def _passable_front(tc, wet, donor, receiver, links, direction, axis):
+    """Reconstruct the part of a wet column above the receiving surface.
+
+    Do not convert a downstream bed drop into extra pressure head. When
+    the sill is higher than the donor surface, only incident momentum
+    from a *fully wet* link can support run-up. This local reduced-gravity
+    energy test is a limiter, not a gravity-current front condition.
+    """
+    h = tc.h[donor]
+    zd, zr = tc.eta[donor], tc.eta[receiver]
+    rise = zr - zd + tc.h[receiver]
+    head = h - np.maximum(0., rise)
+    tol = 64 * np.finfo(h.dtype).eps * (np.abs(zd) + np.abs(zr) + h + tc.h[receiver])
+    if axis == 0:
+        back = np.where(direction > 0, tc.node_west[donor], tc.node_east[donor])
+        inside = np.where(direction > 0, tc.west_link_at_node[donor], tc.east_link_at_node[donor])
+        velocity = tc.u
+    else:
+        back = np.where(direction > 0, tc.node_south[donor], tc.node_north[donor])
+        inside = np.where(direction > 0, tc.south_link_at_node[donor], tc.north_link_at_node[donor])
+        velocity = tc.v
+    incoming = np.where(wet[back] & (back != donor),
+                        np.maximum(0., direction * velocity[inside]), 0.)
+    gp = tc.R * tc.g * tc.Ch[donor] / h
+    excess = incoming**2 + 2. * gp * head
+    spill = head > tol
+    # An exactly level layer at rest cannot cross this edge.
+    moving = (~spill) & (incoming > 0.) & (excess > 2. * gp * tol)
+    keep = spill | moving
+    runup = np.where(moving, np.sqrt(np.maximum(excess, 0.)), 0.)
+    return (receiver[keep], donor[keep], links[keep], direction[keep],
+            np.where(spill, head, 0.)[keep], runup[keep], links[~keep], receiver[~keep])
+
+
 def find_wet_grids(tc):
     """Find wet and partial wet nodes and links on the basis of pressure
     In this model, "dry" nodes are not subject to calculate.
@@ -182,6 +216,28 @@ def find_wet_grids(tc):
         [vertical_direction_wettest_N, vertical_direction_wettest_S]
     )
 
+    # Keep the four arrays for each direction aligned, including at corners.
+    (tc.horizontally_partial_wet_nodes, tc.horizontally_wettest_nodes,
+     tc.partial_wet_horizontal_links, tc.horizontal_direction_wettest,
+     tc.front_head_x, tc.runup_x, shut_x, dry_x) = _passable_front(
+        tc, wet_nodes, tc.horizontally_wettest_nodes, tc.horizontally_partial_wet_nodes,
+        tc.partial_wet_horizontal_links, tc.horizontal_direction_wettest, 0)
+    (tc.vertically_partial_wet_nodes, tc.vertically_wettest_nodes,
+     tc.partial_wet_vertical_links, tc.vertical_direction_wettest,
+     tc.front_head_y, tc.runup_y, shut_y, dry_y) = _passable_front(
+        tc, wet_nodes, tc.vertically_wettest_nodes, tc.vertically_partial_wet_nodes,
+        tc.partial_wet_vertical_links, tc.vertical_direction_wettest, 1)
+    tc.blocked_links = np.concatenate((shut_x, shut_y))
+    tc.blocked_faces = (tc.grid.nodes_at_link[shut_x], tc.grid.nodes_at_link[shut_y])
+    # Use a no-transfer stencil for negative-value redistribution.
+    tc.repair_neighbors = (tc.node_east, tc.node_west, tc.node_north, tc.node_south)
+    if tc.blocked_links.size:
+        tc.repair_neighbors = tuple(a.copy() for a in tc.repair_neighbors)
+        east, west, north, south = tc.repair_neighbors
+        for ends, plus, minus in zip(tc.blocked_faces, (east, north), (west, south)):
+            lo, hi = ends.T
+            plus[lo], minus[hi] = lo, hi
+
     #######################################
     # wet and partial wet nodes and links #
     #######################################
@@ -215,6 +271,8 @@ def find_wet_grids(tc):
     # find dry nodes and links #
     ############################
     tc.dry_nodes = np.setdiff1d(core, tc.wet_pwet_nodes, assume_unique=True)
+    # A closed face is not permission to delete a subthreshold residual.
+    tc.reset_nodes = np.setdiff1d(tc.dry_nodes, np.concatenate((dry_x, dry_y)))
     tc.dry_links = np.setdiff1d(
         tc.active_links,
         np.concatenate([tc.wet_pwet_links, tc.fixed_value_links]),
@@ -288,17 +346,8 @@ def process_partial_wet_grids(
     # horizontal and vertical flow discharge between wet #
     # and partial wet nodes                              #
     ######################################################
-    # horizontal_overspill_height = (h[horizontally_wettest_nodes] +
-    #                                eta[horizontally_wettest_nodes]) - (
-    #                                    h[horizontally_partial_wet_nodes] +
-    #                                    eta[horizontally_partial_wet_nodes])
-    # horizontal_overspill_height[horizontal_overspill_height < 0] = 0
-    horizontal_overspill_height = h[horizontally_wettest_nodes]
-    # vertical_overspill_height = (
-    #     h[vertically_wettest_nodes] + eta[vertically_wettest_nodes]
-    # ) - (h[vertically_partial_wet_nodes] + eta[vertically_partial_wet_nodes])
-    # vertical_overspill_height[vertical_overspill_height < 0] = 0
-    vertical_overspill_height = h[vertically_wettest_nodes]
+    horizontal_overspill_height = tc.front_head_x
+    vertical_overspill_height = tc.front_head_y
 
     horizontal_overspill_velocity = gamma * np.sqrt(
         2.0
@@ -347,16 +396,15 @@ def process_partial_wet_grids(
     hdw = horizontal_direction_wettest
     vdw = vertical_direction_wettest
 
-    u_out[partial_wet_horizontal_links] = (
-        hdw * horizontal_overspill_velocity + u[partial_wet_horizontal_links]
-    )
-    u_out[partial_wet_horizontal_links] *= 1 / (1 + CfuU * dt)
-    u_out[dry_links] = 0
-
-    v_out[partial_wet_vertical_links] = (
-        vdw * vertical_overspill_velocity + v[partial_wet_vertical_links]
-    )
-    v_out[partial_wet_vertical_links] *= 1 / (1 + CfvU * dt)
-    v_out[dry_links] = 0
+    # Retain the original additive formula on passable spilling links.
+    # On an inertia-only crossing, use the incoming speed left after the climb.
+    for out, previous, ids, sign, spill, runup, drag in (
+        (u_out, u, partial_wet_horizontal_links, hdw, horizontal_overspill_velocity, tc.runup_x, CfuU),
+        (v_out, v, partial_wet_vertical_links, vdw, vertical_overspill_velocity, tc.runup_y, CfvU),
+    ):
+        out[ids] = np.where(runup > 0., sign * runup, previous[ids] + sign * spill)
+        out[ids] *= 1. / (1. + drag * dt)
+        out[dry_links] = 0.
+        out[tc.blocked_links] = 0.
 
     return h_out, u_out, v_out, Ch_out

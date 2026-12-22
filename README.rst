@@ -1,11 +1,16 @@
-turb2d 1.0
-===========
+turb2d 1.0.1
+============
 
 turb2d simulates sediment-laden turbidity currents on two-dimensional
 Landlab raster grids. You can generate an idealized submarine canyon or
 load bathymetry from a GeoTIFF, set the initial flow, and write model
 results to NetCDF. See `RELEASE_NOTES.rst <RELEASE_NOTES.rst>`_ for changes
 in this release.
+
+Version 1.0.1 corrects lateral mixing and the bed-slope contribution
+to the pressure solve. It also changes wetting, filtering and the
+treatment of small negative values. The Python interface is unchanged.
+Record the version when comparing simulations across releases.
 
 Option reference
 ----------------
@@ -17,13 +22,13 @@ Option reference
 Installation
 ------------
 
-Download the 1.0 source archive from the
+Download the 1.0.1 source archive from the
 `GitHub releases page <https://github.com/narusehajime/turb2d/releases>`_
 or check out the corresponding release in Git. Run the installation
 commands from the extracted project directory containing
 ``pyproject.toml``.
 
-Version 1.0 requires CPython 3.11. To install from source, you need a C
+Version 1.0.1 requires CPython 3.11. To install from source, you need a C
 compiler to build ``turb2d._neighbors_at_link``. The source includes the
 generated C file, so a separate Cython installation is unnecessary. pip
 installs the dependencies declared in ``pyproject.toml``, including
@@ -85,7 +90,7 @@ Verify the installation
 
    python -I -c "import sys, turb2d; from turb2d import _neighbors_at_link; print(sys.executable); print(turb2d.__version__); print(turb2d.__file__); print(_neighbors_at_link.__file__)"
 
-The version should be ``1.0``. Both module paths should point into the new
+The version should be ``1.0.1``. Both module paths should point into the new
 environment's ``site-packages``. The last path is the compiled module
 (``.pyd`` on Windows or ``.so`` on macOS and Linux).
 
@@ -260,7 +265,7 @@ has the C source but lacks the compiled extension, which a regular pip
 installation puts in ``site-packages``.
 
 1. Run the command under **Verify the installation**. If it reports
-   version 1.0 and both paths are inside the new environment, run the
+   version 1.0.1 and both paths are inside the new environment, run the
    examples with ``python -I``. Isolated mode excludes the script
    directory, ``PYTHONPATH``, and the user site from import resolution.
 2. If the verification command reports an older version or an unexpected
@@ -276,7 +281,7 @@ installation puts in ``site-packages``.
    If the extension reports a DLL or shared-library loading error,
    retry from the activated environment so its libraries are available.
 
-Use a fresh environment and a fresh copy of the 1.0 source when upgrading
+Use a fresh environment and a fresh copy of the 1.0.1 source when upgrading
 from an older version. This avoids reusing a binary built for another
 Python or dependency version.
 

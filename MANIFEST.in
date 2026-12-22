@@ -5,3 +5,5 @@ recursive-include turb2d *.pyx
 include RELEASE_NOTES.rst
 recursive-include examples *.py *.tif *.vrt
 include Model_documentation/OPTIONS.md
+
+include requirements.txt

@@ -1,3 +1,38 @@
+turb2d 1.0.1
+============
+
+This patch updates the numerical scheme without changing the constructor
+or the output field names. Simulations can differ from version 1.0 even
+with identical inputs.
+
+* Horizontal mixing of momentum and depth-integrated turbulent kinetic
+  energy uses the square root of the local friction coefficient in
+  ``nu_t = kappa_v * h * U * sqrt(Cf) / 6``.
+* The implicit pressure equation differentiates the existing bed slope
+  once using the grid spacing. The pressure and slope terms balance for
+  a resting layer of uniform concentration and level upper interface.
+* The wetting calculation uses the available overflow head, bounded by
+  the donor thickness. An incoming current can climb a step if it has
+  enough reduced-gravity kinetic head. A resting current below a sill
+  does not spill.
+* Blocked links are excluded from velocity transfer, nodal upwind
+  sampling, pressure coupling, filtering and deficit redistribution.
+  A blocked link alone does not clear residual suspended load.
+* The Jameson filter responds to the local pressure and slope imbalance
+  on wet links. Filtering remains active at passable fronts.
+* Negative thickness and suspended load are corrected by drawing only
+  the deficit from eligible neighbours. Roundoff and unresolved
+  deficits are set to zero. This does not guarantee exact global
+  conservation.
+
+The regression tests cover rest over curved beds, open and blocked
+margins, uphill motion, mixing and competing demands for sediment.
+The advancing front retains the additive overflow rule. No prescribed
+front Froude number is introduced.
+
+Use CPython 3.11 and a C compiler. See README.rst for installation and
+verification instructions.
+
 turb2d 1.0
 ==========
 

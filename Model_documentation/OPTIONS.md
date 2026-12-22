@@ -1,4 +1,4 @@
-# turb2d 1.0 Option Reference
+# turb2d 1.0.1 Option Reference
 
 This reference covers the Python API and the bundled command-line example. The defaults are those used when calling each function or class directly. Example scripts and convenience functions may override model defaults.
 
@@ -51,8 +51,8 @@ This reference covers the Python API and the bundled command-line example. The d
 | `h_w` | `0.01` | Flow thickness threshold for wetting (m). |
 | `Ch_w` | `1e-4` | Threshold for suspended solid volume per unit area used in the wetting criterion (m). |
 | `alpha` | `0.1` | Courant coefficient used to set the internal time step. |
-| `gamma` | `0.35` | Multiplier for the overflow contribution to velocity at the flow front. |
-| `kappa` | `0.01` | Artificial dissipation coefficient for the Jameson-type filter. |
+| `gamma` | `0.35` | Multiplier for the speed increment due to positive overflow head. Gravity-driven overflow is capped by the donor depth. |
+| `kappa` | `0.01` | Base coefficient for the Jameson filter. The solver reduces transfer on wet links near pressure and bed-slope balance and sets it to zero on blocked links. |
 | `nu_a` | `0.8` | Artificial viscosity coefficient for compressive regions. |
 | `dt_local_limit` | `5.0` | Maximum internal time step (s). |
 | `implicit_num` | `100` | Maximum number of iterations in the implicit pressure solve. |
